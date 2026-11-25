@@ -1089,6 +1089,7 @@ function fillSettings(s) {
   if ($('setMagiskEnabled')) $('setMagiskEnabled').checked = !!mg.enabled;
   if ($('setMagiskRamdisk')) $('setMagiskRamdisk').value = mg.ramdiskPath || '';
   if ($('setFastDns')) $('setFastDns').checked = eng.fastDns !== false;
+  if ($('setDnsServers')) $('setDnsServers').value = eng.dnsServers || 'cn';
   if ($('setLocale')) $('setLocale').value = eng.locale || 'zh-CN';
   if ($('setChineseIme')) $('setChineseIme').checked = eng.chineseIme !== false;
   if ($('setKeepSnapshot')) $('setKeepSnapshot').checked = eng.keepSnapshot !== false;
@@ -1812,6 +1813,9 @@ function bindSettings() {
   }
   if ($('setFastDns')) {
     $('setFastDns').addEventListener('change', (e) => save({ engine: { fastDns: e.target.checked } }));
+  }
+  if ($('setDnsServers')) {
+    $('setDnsServers').addEventListener('change', (e) => save({ engine: { dnsServers: e.target.value } }));
   }
   if ($('setLocale')) {
     $('setLocale').addEventListener('change', async (e) => {
