@@ -135,8 +135,10 @@ public class ApkAgent
     // 兜底超时：万一 embed 没来（用户只是打开了 ApkStart 没点应用），
     // 不能让 120ms 一轮的扫描永远跑下去白烧 CPU。每次真藏到窗口就续期。
     static long _bootHideUntil = 0;
-    static long _bootHideStart = Environment.TickCount;
-    // 断线后的「守卫」截止时间（TickCount）。见 Serve() 里 sock == null 的分支。
+    // 默认置 0 表示尚未进入开机隐藏窗口；仅在 cmd == "boothide" 且完成 SnapshotConsoles 后开启，
+    // 防止启动前及退出/park 期间误藏用户的 Windows Terminal。
+    static long _bootHideStart = 0;
+    // 断线后的「守卫」截止时间（基于 TickMs 单调递增，避免 TickCount 溢出）。见 Serve() 里 sock == null 的分支。
     static long _lingerUntil = 0;
 
     // Which windows count as "ours": only those created by a process whose exe lives
@@ -408,7 +410,7 @@ public class ApkAgent
         // 那会把用户自己开的终端（标题是某个路径，比如 D://Android//emulator）也一起藏掉。
         // 现在只认两种证据：conhost 的父进程链能走到我们运行时目录里，
         // 或者标题里出现我们运行时目录的绝对路径（Windows 会把镜像路径当控制台标题）。
-        long now = Environment.TickCount;
+        long now = TickMs();
         foreach (IntPtr h in consoles)
         {
             if (IsOurConsole(h)) { ShowWindow(h, 0); continue; }
@@ -419,7 +421,7 @@ public class ApkAgent
             // 这里用「开机前不存在 + 开机后 20 秒内出现 + 标题是空的/就是 Terminal」
             // 三个条件一起认。用户自己新开的终端一般已经有标题（PowerShell、某个路径），
             // 不会被误伤；退一步说，真误伤了也只是藏起来，不会关掉他的进程。
-            if (_bootHideStart != 0 && now - _bootHideStart < 20000
+            if (_bootHideStart != 0 && now >= _bootHideStart && now - _bootHideStart < 20000
                 && !_consolesBeforeBoot.Contains(h.ToInt64()))
             {
                 string t = TitleOf(h);
@@ -592,7 +594,7 @@ public class ApkAgent
         HideToolWindows();
         HideConsoleWindows();
         HideStrayWindows();
-        if (!embedded && e != IntPtr.Zero) _bootHideUntil = Environment.TickCount + 5000;
+        if (!embedded && e != IntPtr.Zero) _bootHideUntil = TickMs() + 5000;
     }
 
     // Only our own runtime counts. The old version returned true for ANY process named
@@ -846,6 +848,12 @@ public class ApkAgent
 
     static readonly Stopwatch _clock = Stopwatch.StartNew();
     static long NowMs() { return _clock.ElapsedMilliseconds; }
+    // 单调毫秒时钟（恒 >= 1，以 0 作为未启动哨兵），避免 Environment.TickCount 32 位回绕与负差值。
+    static long TickMs()
+    {
+        long ms = _clock.ElapsedMilliseconds;
+        return (ms < 0 ? 0 : ms) + 1;
+    }
 
     // Only react inside the embedded LCD while OUR window is the foreground root.
     // GetAncestor(GA_ROOT) covers Chromium child windows and the Qt framebuffer.
@@ -1106,24 +1114,26 @@ public class ApkAgent
             // The Qt tool rail can re-appear right after embedding. Sweep only for the
             // first few seconds after an embed, then stop: a permanent 2s EnumWindows +
             // SetWindowPos loop is pure overhead and competes with the foreground app.
-            long now = Environment.TickCount;
-            if (_embedAt != 0 && now - _embedAt < 8000 && now - _lastToolSweep > 1500)
+            long now = TickMs();
+            if (_embedAt != 0 && now >= _embedAt && now - _embedAt < 8000
+                && (_lastToolSweep == 0 || now - _lastToolSweep > 1500))
             {
                 _lastToolSweep = now;
                 HideToolWindows();
                 Raise();
             }
-            if (_embedAt != 0 && now - _embedAt >= 8000) _embedAt = 0;
+            if (_embedAt != 0 && now >= _embedAt && now - _embedAt >= 8000) _embedAt = 0;
 
             // 常驻压制：模拟器主窗 / 工具栏 / qemu·netsimd 控制台黑窗。
             // 每轮要枚举全桌面窗口若干次，开销不小 —— 之前 120ms 一轮持续 90 秒，
             // 会明显拖慢整机（用户反馈「整个系统卡顿」）。实际上窗口已经嵌入后
             // 根本不需要这么频繁：开机前 10 秒 250ms 抓闪窗，之后 1500ms 兜底即可。
             // game 模式（_perfMode）下进一步降到 3000ms，把 CPU 全留给安卓渲染。
+            bool inBootSweep = _bootHideStart != 0 && now >= _bootHideStart && now - _bootHideStart < 10000;
             long sweepGap;
-            if (_perfMode) sweepGap = (now - _bootHideStart < 10000) ? 300 : 3000;
-            else sweepGap = (now - _bootHideStart < 10000) ? 250 : 1500;
-            if (_quiet && now - _bootHideSweep > sweepGap)
+            if (_perfMode) sweepGap = inBootSweep ? 300 : 3000;
+            else sweepGap = inBootSweep ? 250 : 1500;
+            if (_quiet && (_bootHideSweep == 0 || now - _bootHideSweep > sweepGap))
             {
                 _bootHideSweep = now;
                 QuietSweep();
@@ -1135,8 +1145,8 @@ public class ApkAgent
             // IsOurConsole 的「标题 = 我们的运行时路径」来认。这类窗口只可见
             // 200~300ms，250ms 一轮的主巡检有几率漏掉 —— 用户看到的就是开机时
             // 闪一下黑框。这里 100ms 一轮，必然能在它消失前抓到。
-            if (_quiet && now - _bootHideStart < 15000
-                && now - _consoleSweep > (_perfMode ? 200 : 100))
+            if (_quiet && _bootHideStart != 0 && now >= _bootHideStart && now - _bootHideStart < 15000
+                && (_consoleSweep == 0 || now - _consoleSweep > (_perfMode ? 200 : 100)))
             {
                 _consoleSweep = now;
                 HideConsoleWindows();
@@ -1150,7 +1160,7 @@ public class ApkAgent
                 // 所以断线后继续「守」一会儿，直到最后一段时间没有模拟器进程。
                 if (sock == null)
                 {
-                    if (Environment.TickCount > _lingerUntil) break;
+                    if (TickMs() > _lingerUntil) break;
                     // 模拟器都退干净了就不用再守
                     if (!AnyEmulatorProcess() && FindEmulator() == IntPtr.Zero) break;
                     Thread.Sleep(120);
@@ -1164,7 +1174,7 @@ public class ApkAgent
                 {
                     try { sock.Close(); } catch { }
                     sock = null;
-                    if (_quiet) { _lingerUntil = Environment.TickCount + 180000; continue; }
+                    if (_quiet) { _lingerUntil = TickMs() + 180000; continue; }
                     break;
                 }
                 rx.Append(Encoding.UTF8.GetString(buf, 0, n));
@@ -1246,7 +1256,7 @@ public class ApkAgent
                             }
                             bool ok = _emu != IntPtr.Zero
                                 && (GetParent(_emu) == _host || GetParent(_emu) == _chromeRender);
-                            _embedAt = Environment.TickCount;
+                            _embedAt = TickMs();
                             _lastToolSweep = 0;
                             Fit((int)L(line, "x"), (int)L(line, "y"), (int)L(line, "w"), (int)L(line, "h"), true, (int)L(line, "clipTop"));
                             Reply(sock, "{\"ok\":" + (ok ? "true" : "false") + ",\"emu\":" + _emu.ToInt64() + "}");
@@ -1416,7 +1426,7 @@ public class ApkAgent
                             _quiet = true;
                             _bootHideSweep = 0;
                             _consoleSweep = 0;
-                            _bootHideStart = Environment.TickCount;
+                            _bootHideStart = TickMs();
                             SnapshotConsoles();
                             QuietSweep();
                         }
@@ -1425,6 +1435,7 @@ public class ApkAgent
                             // 保留窗口不动，只把控制台黑窗再压一遍（关掉 quiet 一般是因为
                             // 用户想自己看一眼模拟器窗口，见设置 startVisible）。
                             _quiet = false;
+                            _bootHideStart = 0;
                             HideConsoleWindows();
                         }
                         Reply(sock, "{\"ok\":true}");
@@ -1434,8 +1445,9 @@ public class ApkAgent
                         // 应用窗口要关了：先把模拟器窗口从宿主上摘下来并藏好，
                         // 避免宿主销毁时 Windows 把它重新挂到桌面、恢复成顶层可见窗口
                         // （用户看到的「凭空冒出一个 Android Emulator 黑窗」就是这么来的）。
+                        // 这里清零 _bootHideStart 而不重开开机隐藏窗口，避免退出/linger 期误藏用户的 Windows Terminal。
                         _quiet = true;
-                        _bootHideStart = Environment.TickCount;
+                        _bootHideStart = 0;
                         _bootHideSweep = 0;
                         ParkEmulator();
                         Reply(sock, "{\"ok\":true}");
@@ -1456,7 +1468,7 @@ public class ApkAgent
             {
                 try { sock.Close(); } catch { }
                 sock = null;
-                if (_quiet) { _lingerUntil = Environment.TickCount + 180000; continue; }
+                if (_quiet) { _lingerUntil = TickMs() + 180000; continue; }
                 break;
             }
             catch (Exception) { }

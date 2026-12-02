@@ -2,12 +2,13 @@
 /**
  * issue 反馈加固的纯 Node 测试（无需模拟器/网络/注册表）。
  *
- * 覆盖本轮从 GitHub issues 汇总后落实的 5 项：
+ * 覆盖本轮从 GitHub issues 汇总后落实的 6 项：
  *  - #2 P0-1：APK 包名未校验 → 任意路径写入 / adb 命令注入
  *  - #2 P0-4：provision/updater 解压无 zip-slip 防护
  *  - #2 P1-1：_fetchText 超限后 Promise 永不 settle
  *  - #51：安装版一键卸载被误判成便携版（卸载器命名两处不一致）
  *  - #98：便携版更新下载后不重启 → 死循环（复制校验假阳性 + 载荷被删）
+ *  - #140：退出/park 时重开开机隐藏窗口导致误藏用户 Windows Terminal
  *
  * 运行：node test/issue-hardening-test.js
  */
@@ -162,6 +163,57 @@ const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'apkstart-hardening-'));
     assert.ok(/\(Get-Item \$target\)\.Length -eq \$expected/.test(script), '必须按字节数验证新 exe');
     assert.ok(/keeping payload for next launch/.test(script), '复制失败必须保留载荷供续做');
     assert.ok(/Start-Process -FilePath/.test(script) && /cmd\.exe/.test(script), '重启必须有兜底路径');
+  });
+
+  console.log('\n[issue #140 · 退出时不误藏 Windows Terminal]');
+  test('agent.ps1 保持 UTF-8 BOM，且 _bootHideStart 默认初始化为 0', () => {
+    const ps1Path = path.join(__dirname, '..', 'src', 'core', 'win', 'agent.ps1');
+    const raw = fs.readFileSync(ps1Path);
+    assert.equal(raw[0], 0xef, 'agent.ps1 第 1 字节必须为 UTF-8 BOM (0xEF)');
+    assert.equal(raw[1], 0xbb, 'agent.ps1 第 2 字节必须为 UTF-8 BOM (0xBB)');
+    assert.equal(raw[2], 0xbf, 'agent.ps1 第 3 字节必须为 UTF-8 BOM (0xBF)');
+    const ps1 = raw.toString('utf8');
+    assert.match(ps1, /static long _bootHideStart = 0;/, '_bootHideStart 必须初始化为 0');
+    assert.doesNotMatch(ps1, /static long _bootHideStart = Environment\.TickCount;/,
+      '不能在启动时直接用 TickCount 开启 bootHide');
+  });
+  test('park 分支清零 _bootHideStart，不重开开机隐藏时间窗', () => {
+    const ps1 = fs.readFileSync(path.join(__dirname, '..', 'src', 'core', 'win', 'agent.ps1'), 'utf8');
+    const start = ps1.indexOf('else if (cmd == "park")');
+    assert.ok(start >= 0, '必须存在 park 命令处理分支');
+    const end = ps1.indexOf('else if (cmd == "quit")', start);
+    assert.ok(end > start, 'park 后应紧接 quit 分支');
+    const parkBlock = ps1.slice(start, end);
+    assert.match(parkBlock, /_bootHideStart = 0;/, 'park 必须将 _bootHideStart 清零');
+    assert.doesNotMatch(parkBlock, /_bootHideStart\s*=\s*(?:Environment\.TickCount|TickMs\(\))/,
+      'park 不得重新激活 _bootHideStart');
+  });
+  test('Serve() 与 HideConsoleWindows() 使用 _bootHideStart != 0 且避免 TickCount 负差值/回绕', () => {
+    const ps1 = fs.readFileSync(path.join(__dirname, '..', 'src', 'core', 'win', 'agent.ps1'), 'utf8');
+    // boothide 打开时仍记录起始时间并拍快照
+    const bootIdx = ps1.indexOf('else if (cmd == "boothide")');
+    assert.ok(bootIdx >= 0, '必须存在 boothide 命令处理分支');
+    const bootBlock = ps1.slice(bootIdx, ps1.indexOf('else if (cmd == "park")', bootIdx));
+    assert.match(bootBlock, /_bootHideStart = TickMs\(\);[\s\S]{0,120}SnapshotConsoles\(\);/,
+      'boothide on 时必须通过 TickMs() 开启窗口期并先拍快照');
+
+    // HideConsoleWindows 中必须先判断 _bootHideStart != 0 且 now >= _bootHideStart
+    const hideIdx = ps1.indexOf('static void HideConsoleWindows()');
+    const snapIdx = ps1.indexOf('static void SnapshotConsoles()', hideIdx);
+    const hideBody = ps1.slice(hideIdx, snapIdx);
+    assert.match(hideBody, /_bootHideStart != 0 && now >= _bootHideStart && now - _bootHideStart < 20000/,
+      'HideConsoleWindows 必须同时检查 _bootHideStart != 0 与 now >= _bootHideStart');
+
+    // Serve 中 10s sweepGap 与 15s 高频通道同样必须先判断 _bootHideStart != 0 与 now >= _bootHideStart
+    const serveIdx = ps1.indexOf('public static void Serve(');
+    const serveBody = ps1.slice(serveIdx);
+    assert.match(serveBody, /_bootHideStart != 0 && now >= _bootHideStart && now - _bootHideStart < 10000/,
+      'Serve 的 sweepGap 必须检查 _bootHideStart != 0 与 now >= _bootHideStart');
+    assert.match(serveBody, /_bootHideStart != 0 && now >= _bootHideStart && now - _bootHideStart < 15000/,
+      'Serve 的高频通道必须检查 _bootHideStart != 0 与 now >= _bootHideStart');
+    const csharpCode = ps1.split('\n').map((l) => l.replace(/\/\/.*$/, '')).join('\n');
+    assert.doesNotMatch(csharpCode, /Environment\.TickCount/,
+      'ApkAgent 计时代码应全部改用单调 TickMs()，避免 32 位回绕');
   });
 
   console.log(`\n结果：${passed} 通过，${failed} 失败\n`);
