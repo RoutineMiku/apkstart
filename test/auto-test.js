@@ -551,6 +551,26 @@ const { AdbClient, friendlyInstallError, friendlyLaunchError } = require('../src
     assert(/SetWindowRgn\(emu, IntPtr\.Zero/.test(src), 'embed 时要清掉旧版本残留的 region');
   });
 
+  // 嵌入后的画面窗口是宿主的子窗口，EnumWindows 看不到。park / 重复 embed 只靠
+  // FindEmulator 时会摘不下来，宿主销毁时画面窗口跟着没了，qemu 却还活着，
+  // 之后每次打开都是 `attach failed (embed): emu=0` 的空窗口。
+  await test('park / 重复 embed 能找到已嵌入的画面窗口，emu=0 时会自愈', () => {
+    const agentSrc = fs.readFileSync(path.join(__dirname, '..', 'src', 'core', 'win', 'agent.ps1'), 'utf8');
+    assert(/static IntPtr FindEmbeddedEmulator\(\)/.test(agentSrc), '缺少在宿主子窗口里查找画面窗口的逻辑');
+    assert(/EnumChildWindows\(root,/.test(agentSrc), 'FindEmbeddedEmulator 必须遍历 ApkStart 窗口的子窗口');
+    const park = agentSrc.slice(agentSrc.indexOf('static void ParkEmulator()'));
+    assert(/_emu = FindEmulatorAnywhere\(\)/.test(park.slice(0, 400)), 'ParkEmulator 必须连已嵌入的窗口一起找');
+    assert(/!IsWindow\(_emu\)/.test(park.slice(0, 400)), 'ParkEmulator 要识别失效句柄');
+    const embedCmd = agentSrc.slice(agentSrc.indexOf('cmd == "embed"'), agentSrc.indexOf('cmd == "fit"'));
+    assert(/_emu = FindEmulatorAnywhere\(\);\s*Embed\(_host, _emu\)/.test(embedCmd), 'embed 不能只在顶层窗口里找');
+
+    const mainSrc = fs.readFileSync(path.join(__dirname, '..', 'src', 'main.js'), 'utf8');
+    assert(/async function healMissingEmulatorWindow\(/.test(mainSrc), '缺少 emu=0 自愈');
+    assert(/!== 'emu=0'/.test(mainSrc), '自愈只针对 emu=0（画面窗口不存在）');
+    assert(/Date\.now\(\) - lastWindowlessHealAt < 120000/.test(mainSrc), '自愈必须节流，防止反复重启');
+    assert(/embedded = await healMissingEmulatorWindow\(pkg\)/.test(mainSrc), '嵌入失败后要走自愈');
+  });
+
   // 旋转必须换「物理面板尺寸」并重启，不能只改运行时 wm size / density。
   //   - wm size：物理 LCD 仍是竖的 -> 画面躺倒 90°、只占左上角一条、点击坐标错位；
   //   - wm density：framebuffer 尺寸不变 -> 画面不铺满，最大化后右侧一大片空白。

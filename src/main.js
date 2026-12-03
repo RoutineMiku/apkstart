@@ -510,16 +510,7 @@ async function restartForOrientation(landscape, { reloadApp = true } = {}) {
      * 但后面每一条 adb 命令都是 `device 'emulator-5554' not found` ——
      * 换面板方向时整条启动链就这么崩了（实测 0.2 秒"就绪"，然后全部失败）。
      */
-    try {
-      const c = runtime.client();
-      for (let i = 0; i < 14; i += 1) {
-        // eslint-disable-next-line no-await-in-loop
-        const online = await c.isOnline().catch(() => false);
-        if (!online) break;
-        // eslint-disable-next-line no-await-in-loop
-        await new Promise((r) => setTimeout(r, 300));
-      }
-    } catch (_) { /* 判定失败就直接继续，ensure 里还有兜底 */ }
+    await waitRuntimeOffline();
     appLog(`rotate -> landscape=${landscape} restarting runtime`);
     const rt = await runtime.ensure({
       onLog: (m) => { send('runtime:log', m); appLog(`  rt ${m}`); },
@@ -546,6 +537,68 @@ async function restartForOrientation(landscape, { reloadApp = true } = {}) {
     try { appWin.waitingForRestart = false; } catch (_) { /* 窗口已销毁 */ }
     return false;
   }
+}
+
+/**
+ * 停掉运行时后，等 adb 侧真正看不到这台设备再返回（最多约 4 秒）。
+ * 原因见 restartForOrientation 里的注释：跳过这一步，紧接着的 ensure() 会把
+ * 「正在关机」的旧设备误判为已就绪。
+ */
+async function waitRuntimeOffline() {
+  try {
+    const c = runtime.client();
+    for (let i = 0; i < 14; i += 1) {
+      // eslint-disable-next-line no-await-in-loop
+      const online = await c.isOnline().catch(() => false);
+      if (!online) break;
+      // eslint-disable-next-line no-await-in-loop
+      await new Promise((r) => setTimeout(r, 300));
+    }
+  } catch (_) { /* 判定失败就直接继续，ensure 里还有兜底 */ }
+}
+
+/**
+ * 嵌入模式兜底：模拟器还在跑，Qt 画面窗口却已经不存在（agent 回 emu=0）。
+ *
+ * 画面窗口嵌进宿主后是跨进程子窗口，宿主被销毁（park 没摘下来 / ApkStart 崩溃或
+ * 被强制结束）时它会跟着被销毁，qemu 却还活着；下次启动接管这台机器后，
+ * 每次打开应用都是 `attach failed (embed): emu=0` 的空窗口。emulator 不会自己
+ * 重建画面窗口，只有重启运行时才能恢复。每 2 分钟最多一次，防止反复重启。
+ */
+let lastWindowlessHealAt = 0;
+async function healMissingEmulatorWindow(pkg) {
+  if (!appWin || !appWin.isOpen) return false;
+  if (!runtime || !runtime.backend || runtime.backend.id !== 'builtin') return false;
+  if (String(appWin.lastEmbedError || '') !== 'emu=0') return false;
+  if (Date.now() - lastWindowlessHealAt < 120000) return false;
+  // 先补嵌一次：刚开机时窗口可能晚一点才出现
+  await new Promise((r) => setTimeout(r, 1500));
+  if (!appWin.isOpen) return false;
+  if (await attachAppWindow().catch(() => false)) return true;
+  if (!appWin.isOpen || String(appWin.lastEmbedError || '') !== 'emu=0') return false;
+  lastWindowlessHealAt = Date.now();
+  appLog('emulator window missing (emu=0) -> restarting runtime to recreate it');
+  let ok = false;
+  try {
+    try { await appWin.agent.detach(); } catch (_) { /* ignore */ }
+    await runtime.stop({ graceful: true }).catch(() => {});
+    await waitRuntimeOffline();
+    const rt = await runtime.ensure({
+      onLog: (m) => { send('runtime:log', m); appLog(`  rt ${m}`); },
+    });
+    if (rt && rt.ok && appWin.isOpen) {
+      await runtime.waitForNetwork({ onLog: () => {}, timeoutMs: 25000 }).catch(() => null);
+      const app = store.getApp(pkg);
+      if (app) await rt.client.startApp(app.package, app.activity, {}).catch(() => {});
+      await new Promise((r) => setTimeout(r, 1500));
+      ok = await attachAppWindow().catch(() => false);
+      if (ok) appWin.scheduleFit(6);
+    }
+  } catch (e) {
+    appLog(`windowless self-heal error: ${e && e.message}`);
+  }
+  appLog(`windowless self-heal ${ok ? 'ok' : 'failed'}`);
+  return ok;
 }
 
 /**
@@ -1545,6 +1598,7 @@ async function launchOne(pkg) {
     // 否则看日志的人会以为设置没生效。
     const attachMode = displaySettings().windowEmbed === false ? 'detached' : 'embed';
     if (!embedded) appLog(`attach failed (${attachMode}): ${appWin.lastEmbedError || 'unknown'}`);
+    if (!embedded && attachMode === 'embed') embedded = await healMissingEmulatorWindow(pkg);
     mark(`${attachMode}=${embedded}`);
     // 嵌入完成后把窗口从别的窗口底下抬出来。否则上层窗口（浏览器等）会盖住安卓画面，
     // 用户看到的是「黑屏 / 画面没填满」，鼠标也点不到应用（全被上层窗口吃掉）。
