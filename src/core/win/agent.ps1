@@ -327,6 +327,58 @@ public class ApkAgent
         return best;
     }
 
+    // 画面窗口嵌进 ApkStart 窗口之后就是**子窗口**，EnumWindows（FindEmulator）看不到它。
+    // embed / park / fit / detach 在 _emu 为 0 时只靠 FindEmulator 兜底，就会误判「没有模拟器窗口」：
+    // 典型是同一个宿主被再 embed 一次（崩溃重试 / 补嵌），入口先把 _emu 清零，
+    // FindEmulator 返回 0，_emu 就一直是 0；随后关窗口时 park 什么也摘不下来，
+    // 宿主销毁时画面窗口跟着被销毁，qemu 却还活着 —— 之后每次打开应用都是
+    // `attach failed (embed): emu=0` 的空窗口，只能重启运行时才恢复。
+    // 这里到 ApkStart 自己的顶层窗口（当前宿主优先）里找已经嵌进去的画面窗口。
+    static IntPtr FindEmbeddedEmulator()
+    {
+        IntPtr best = IntPtr.Zero;
+        long bestScore = long.MinValue;
+        System.Collections.Generic.List<IntPtr> roots = new System.Collections.Generic.List<IntPtr>();
+        if (_host != IntPtr.Zero && IsWindow(_host)) roots.Add(_host);
+        if (_appPid != 0)
+        {
+            EnumWindows(delegate(IntPtr h, IntPtr p)
+            {
+                uint owner;
+                GetWindowThreadProcessId(h, out owner);
+                if (owner == _appPid && !roots.Contains(h)) roots.Add(h);
+                return true;
+            }, IntPtr.Zero);
+        }
+        for (int i = 0; i < roots.Count; i++)
+        {
+            IntPtr root = roots[i];
+            EnumChildWindows(root, delegate(IntPtr c, IntPtr p)
+            {
+                uint owner;
+                GetWindowThreadProcessId(c, out owner);
+                if (!IsOurs(owner)) return true;
+                if (ClassOf(c).IndexOf("QWindowIcon", StringComparison.Ordinal) < 0) return true;
+                RECT r;
+                if (!GetWindowRect(c, out r)) return true;
+                long area = (long)(r.R - r.L) * (r.B - r.T);
+                if (area < 200 * 200) return true;   // 工具栏 / 提示窗不是画面窗口
+                long score = area + (root == _host ? 2000000000L : 0) + (IsWindowVisible(c) ? 1000000000L : 0);
+                if (score > bestScore) { bestScore = score; best = c; }
+                return true;
+            }, IntPtr.Zero);
+        }
+        return best;
+    }
+
+    // 先找顶层（未嵌入 / 已 park），找不到再去 ApkStart 自己的窗口里找已嵌入的。
+    static IntPtr FindEmulatorAnywhere()
+    {
+        IntPtr e = FindEmulator();
+        if (e == IntPtr.Zero) e = FindEmbeddedEmulator();
+        return e;
+    }
+
     // 诊断用：列出顶层窗口（类别 / 标题 / pid / 尺寸 / 是否可见）。
     // 用于验证「打开软件只看到软件界面」——模拟器主窗、netsim 控制台都必须不在其中。
     static string ListWindows(bool includeHidden)
@@ -769,7 +821,9 @@ public class ApkAgent
     // 于是就凭空多出一个 "Android Emulator - apkstart5554" 的黑窗。
     static void ParkEmulator()
     {
-        if (_emu == IntPtr.Zero) _emu = FindEmulator();
+        // 句柄可能已经失效（模拟器重启过）；已嵌入的窗口不是顶层，必须连宿主里一起找，
+        // 否则摘不下来，宿主一销毁画面窗口就跟着没了。
+        if (_emu == IntPtr.Zero || !IsWindow(_emu)) _emu = FindEmulatorAnywhere();
         IntPtr e = _emu;
         if (e == IntPtr.Zero) { _host = IntPtr.Zero; return; }
         ShowWindow(e, 0);
@@ -1241,7 +1295,8 @@ public class ApkAgent
                             }
                             else
                             {
-                                _emu = FindEmulator();
+                                // 重复 embed 时画面可能已经嵌在（这个或上一个）宿主里，不是顶层窗口
+                                _emu = FindEmulatorAnywhere();
                                 Embed(_host, _emu);
                             }
                             bool ok = _emu != IntPtr.Zero
@@ -1257,7 +1312,7 @@ public class ApkAgent
                     }
                     else if (cmd == "fit")
                     {
-                        if (_emu == IntPtr.Zero) _emu = FindEmulator();
+                        if (_emu == IntPtr.Zero) _emu = FindEmulatorAnywhere();
                         Fit((int)L(line, "x"), (int)L(line, "y"), (int)L(line, "w"), (int)L(line, "h"), false, (int)L(line, "clipTop"));
                         Reply(sock, "{\"ok\":true}");
                     }
@@ -1295,7 +1350,8 @@ public class ApkAgent
                         _detachedMode = L(line, "keep") == 1;
                         // 独立模式可能从没 embed 过（_emu 还是 0），先找一次，
                         // 否则 Detach 会直接 return，后续 show/layout 全部作用在空句柄上。
-                        if (_emu == IntPtr.Zero) _emu = FindEmulator();
+                        // 从嵌入切到独立窗口时它还是宿主的子窗口，顶层里找不到
+                        if (_emu == IntPtr.Zero) _emu = FindEmulatorAnywhere();
                         Detach();
                         Reply(sock, "{\"ok\":true,\"emu\":" + _emu.ToInt64() + "}");
                     }
