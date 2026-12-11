@@ -2945,7 +2945,15 @@ function registerIpc() {
     }
   });
 
-  ipcMain.handle('shell:open', (_e, url) => shell.openExternal(url));
+  ipcMain.handle('shell:open', (_e, url) => {
+    // 只放行 http(s)，与本文件 will-navigate / setWindowOpenHandler 的规则一致。
+    // 渲染层传来的字符串若不在主进程设这道关口，将来渲染侧一旦把 APK 来源的
+    // 字符串误链化，file: 等本地协议或应用自定义 scheme 就能被直接调起。
+    const raw = String(url || '');
+    if (!/^https?:\/\//i.test(raw)) return { ok: false, error: 'blocked-scheme' };
+    shell.openExternal(raw).catch(() => {});
+    return { ok: true };
+  });
   /**
    * 用系统默认程序打开一个本地目录 / 文件。
    *
