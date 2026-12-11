@@ -12,6 +12,7 @@
 const zlib = require('zlib');
 const fs = require('fs');
 const path = require('path');
+const { Transform } = require('stream');
 
 const EOCD_SIG = 0x06054b50;
 const CEN_SIG = 0x02014b50;
@@ -22,6 +23,52 @@ const MAX32 = 0xffffffff;
 const MAX16 = 0xffff;
 // read() 单条目上限：超过就要求调用方走 pipeTo（流式），避免整块进内存
 const MAX_READ = 256 * 1024 * 1024;
+// 解压输出上限相对声明值的余量：中央目录的 uncompSize 原则上是精确值，
+// 留 1MB 容忍个别写入器的填充，超出的部分一律按伪造/损坏处理
+const INFLATE_SLACK = 1024 * 1024;
+
+/**
+ * 带上限的同步解压。中央目录的声明来自文件本身、不可信：声明报小、实际
+ * 展开成 GB 级的条目（解压炸弹）必须在上限处报错停下，而不是先把主进程
+ * 内存吃光。解出的长度与声明不一致同样视为条目损坏。
+ */
+function inflateEntry(raw, e, name) {
+  let out;
+  try {
+    out = zlib.inflateRawSync(raw, { maxOutputLength: e.uncompSize + INFLATE_SLACK });
+  } catch (err) {
+    // 超过上限时 zlib 只报一个通用的 Buffer 长度错误，换成能定位问题的说法；
+    // 其他错误（数据损坏等）原样抛出
+    if (err && (err.code === 'ERR_BUFFER_TOO_LARGE' || err.code === 'ERR_OUT_OF_RANGE')) {
+      throw new Error(`条目解压大小超过声明（声明 ${e.uncompSize}）: ${name}`);
+    }
+    throw err;
+  }
+  if (out.length !== e.uncompSize) {
+    throw new Error(`条目解压大小与声明不符（声明 ${e.uncompSize}，实际 ${out.length}）: ${name}`);
+  }
+  return out;
+}
+
+/**
+ * 流式解压的字节数守卫：实际写出的字节一旦超过「声明 + 余量」就报错。
+ * extractZip 按声明大小分发「整块读 / 流式」，声明被伪造时流式侧
+ * 也不能照单全收，必须有自己的关口。
+ */
+function inflateLimitStream(e, name) {
+  const limit = e.uncompSize + INFLATE_SLACK;
+  let seen = 0;
+  return new Transform({
+    transform(chunk, _enc, cb) {
+      seen += chunk.length;
+      if (seen > limit) {
+        cb(new Error(`条目解压大小超过声明（声明 ${e.uncompSize}）: ${name}`));
+        return;
+      }
+      cb(null, chunk);
+    },
+  });
+}
 
 /** 把 BigInt 偏移安全地转成 Number（ZIP 不可能大过 2^53 字节） */
 function toNum(v) { return typeof v === 'bigint' ? Number(v) : v; }
@@ -155,7 +202,7 @@ class ZipArchive {
     if (start + e.compSize > buf.length) throw new Error(`条目数据越界: ${name}`);
     const raw = buf.subarray(start, start + e.compSize);
     if (e.method === 0) return Buffer.from(raw);
-    if (e.method === 8) return zlib.inflateRawSync(raw);
+    if (e.method === 8) return inflateEntry(raw, e, name);
     throw new Error(`不支持的压缩方式 ${e.method}: ${name}`);
   }
 
@@ -209,7 +256,9 @@ class ZipArchive {
         inflater.end();
       };
       inflater.on('error', done);
-      inflater.pipe(dest);
+      const limiter = inflateLimitStream(e, name);
+      limiter.on('error', (err) => { try { inflater.destroy(); } catch (_) { /* ignore */ } done(err); });
+      inflater.pipe(limiter).pipe(dest);
       pump();
     });
   }
@@ -329,7 +378,7 @@ class ZipFile {
     const raw = this._readAt(start, e.compSize);
     if (raw.length < e.compSize) throw new Error(`条目数据被截断: ${name}`);
     if (e.method === 0) return raw;
-    if (e.method === 8) return zlib.inflateRawSync(raw);
+    if (e.method === 8) return inflateEntry(raw, e, name);
     throw new Error(`不支持的压缩方式 ${e.method}: ${name}`);
   }
 
@@ -350,7 +399,13 @@ class ZipFile {
       if (e.method === 0) return src.pipe(dest);
       const inflater = zlib.createInflateRaw();
       inflater.on('error', done);
-      return src.pipe(inflater).pipe(dest);
+      const limiter = inflateLimitStream(e, name);
+      limiter.on('error', (err) => {
+        try { src.destroy(); } catch (_) { /* ignore */ }
+        try { inflater.destroy(); } catch (_) { /* ignore */ }
+        done(err);
+      });
+      return src.pipe(inflater).pipe(limiter).pipe(dest);
     });
   }
 }
