@@ -100,7 +100,7 @@ function buildSessionCommands({
 
   if (deep) {
     for (const p of OPTIONAL_SYSTEM) {
-      if (NEVER_TRIM.includes(p)) continue;
+      if (NEVER_TRIM.includes(p) || p === target) continue;
       disabled.push(p);
       commands.push(`pm disable-user --user 0 ${p} 2>/dev/null || true`);
     }

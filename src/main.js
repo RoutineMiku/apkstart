@@ -8,8 +8,10 @@ const fs = require('fs');
 const path = require('path');
 
 const store = require('./core/store');
+const { fitWindow } = require('./core/geometry');
 const { Runtime } = require('./core/engine');
 const { Installer } = require('./core/installer');
+const { packageFromPlayLink } = require('./core/pkgname');
 const { Sharer } = require('./core/sharer');
 const { parseApk } = require('./core/apk');
 const { drawAppIcon } = require('./core/png');
@@ -641,7 +643,7 @@ async function openAppWindow(pkg, tip) {
   //   - 没有动画（切换应用）时必须把壳窗口显示出来，否则桌面上 40 秒什么都没有，
   //     用户会以为程序崩了。
   const splashVisible = !!(splashWin && !splashWin.isDestroyed());
-  const label = (rec && rec.label) || pkg;
+  const label = (rec && rec.label) || (pkg === PLAY_PKG ? 'Google Play' : pkg);
   // 先把这个应用的身份切过去，再开窗口：任务栏才会沿用快捷方式里那个应用的图标
   setAumid(`${APP_AUMID}.${pkg}`);
   appWin.open({
@@ -853,12 +855,26 @@ const MSIX_ACCEL_HINT = '商店版无法自行提权。请手动开启一次：'
 
 // ---------------- 主窗口 ----------------
 
+/** 按主显示器可用区算窗口尺寸：小屏 / 高缩放时写死的尺寸会把底部按钮顶出屏幕 */
+function fitToScreen(width, height, minWidth, minHeight) {
+  return fitWindow({ width, height }, screen.getPrimaryDisplay().workArea, { minWidth, minHeight, margin: 16 });
+}
+
+/** 拔掉副屏 / 改缩放后，把大半跑到屏幕外的窗口拉回来 */
+function clampIntoDisplays(win) {
+  if (!win || win.isDestroyed()) return;
+  const b = win.getBounds();
+  const visible = screen.getAllDisplays().reduce((sum, { workArea: a }) => sum
+    + Math.max(0, Math.min(b.x + b.width, a.x + a.width) - Math.max(b.x, a.x))
+    * Math.max(0, Math.min(b.y + b.height, a.y + a.height) - Math.max(b.y, a.y)), 0);
+  if (visible >= b.width * b.height / 2) return;
+  const { x, y, width, height } = fitWindow(b, screen.getPrimaryDisplay().workArea, { minWidth: 480, minHeight: 360, margin: 16 });
+  win.setBounds({ x, y, width, height });
+}
+
 function createWindow({ show = true } = {}) {
   mainWindow = new BrowserWindow({
-    width: Number(process.env.APKSTART_WIN_W) || 1140,
-    height: Number(process.env.APKSTART_WIN_H) || 740,
-    minWidth: 900,
-    minHeight: 560,
+    ...fitToScreen(Number(process.env.APKSTART_WIN_W) || 1140, Number(process.env.APKSTART_WIN_H) || 740, 900, 560),
     show: false,
     backgroundColor: '#f7f8fa',
     frame: false,
@@ -928,10 +944,7 @@ function openDeviceManager() {
     return;
   }
   deviceWindow = new BrowserWindow({
-    width: 1040,
-    height: 740,
-    minWidth: 780,
-    minHeight: 520,
+    ...fitToScreen(1040, 740, 780, 520),
     show: false,
     backgroundColor: '#f4f7f5',
     autoHideMenuBar: true,
@@ -1097,10 +1110,7 @@ function openManual(payload = {}) {
   try {
     if (!manualWindow || manualWindow.isDestroyed()) {
       manualWindow = new BrowserWindow({
-        width: 1080,
-        height: 780,
-        minWidth: 720,
-        minHeight: 520,
+        ...fitToScreen(1080, 780, 720, 520),
         show: false,
         backgroundColor: '#ffffff',
         autoHideMenuBar: true,
@@ -1401,6 +1411,65 @@ async function runInstall(filePath) {
     throw e;
   } finally {
     installBusy = null;
+  }
+}
+
+const PLAY_PKG = 'com.android.vending';
+let playWatch = 0;
+
+/** 打开 Play 商店的应用页；安装动作由用户在商店里点，装好后自动收进应用清单 */
+async function installFromPlay(link) {
+  const pkg = packageFromPlayLink(link);
+  if (!pkg) return { ok: false, error: '这不是有效的 Google Play 应用链接' };
+  try {
+    const rt = await runtime.ensure({ onLog: (m) => send('runtime:log', m) });
+    if (!rt.ok) {
+      if (rt.needsSetup) send('ui:navigate', 'setup');
+      return { ok: false, error: rt.error };
+    }
+    if (!await rt.client.isInstalled(PLAY_PKG)) return { ok: false, error: '当前系统镜像没有 Google Play 商店' };
+    // 深度裁剪开启时商店是被禁用的
+    await rt.client.shell(`pm enable ${PLAY_PKG}`);
+    const launched = await runLaunch(PLAY_PKG);
+    if (!launched.ok) return launched;
+    // 启动时可能因换屏幕方向重启过运行时，重新取 client
+    await runtime.client().shell(`am start -a android.intent.action.VIEW -d 'market://details?id=${pkg}' ${PLAY_PKG}`);
+    watchPlayInstall(pkg);
+    return { ok: true };
+  } catch (e) {
+    appLog(`play install ${pkg} failed: ${e.message}`);
+    return { ok: false, error: e.message };
+  }
+}
+
+// shortcut: 只盯最近一次链接、最多 30 分钟；超时或退出后才装好的，再贴一次链接即可收录
+async function watchPlayInstall(pkg) {
+  playWatch += 1;
+  const id = playWatch;
+  const until = Date.now() + 30 * 60000;
+  while (id === playWatch && !quitting && Date.now() < until) {
+    // eslint-disable-next-line no-await-in-loop
+    if (await runtime.client().isInstalled(pkg).catch(() => false)) {
+      const lang = store.getSettings().language;
+      const T = (zh, en, th) => (lang === 'zh-CN' ? zh : (lang === 'th' ? th : en));
+      try {
+        // eslint-disable-next-line no-await-in-loop
+        const { app: added } = await installer.adopt(pkg);
+        send('apps:changed');
+        windowctl.refreshShell().catch(() => {});
+        const done = T(`${added.label} 已安装`, `${added.label} installed`, `ติดตั้ง ${added.label} แล้ว`);
+        send('toast', { message: done });
+        notify('Google Play', done);
+      } catch (e) {
+        appLog(`play adopt ${pkg} failed: ${e.message}`);
+        const failed = T('应用已装好，但加入列表失败：', 'Installed, but adding it to the list failed: ', 'ติดตั้งแล้ว แต่เพิ่มเข้ารายการแอปไม่สำเร็จ: ') + e.message;
+        send('toast', { type: 'error', message: failed });
+        notify('Google Play', failed);
+      }
+      return;
+    }
+    // eslint-disable-next-line no-await-in-loop
+    await new Promise((r) => setTimeout(r, 3000));
   }
 }
 
@@ -1816,6 +1885,14 @@ function registerIpc() {
   });
 
   // 选文件夹（用于把运行时/镜像/已装应用挪到非系统盘）
+  // window.open('file:///…') 遇到中文 / # / % 路径会打不开，改走资源管理器
+  ipcMain.handle('shell:openPath', async (_e, p) => {
+    const target = String(p || '');
+    if (!path.isAbsolute(target) || !fs.existsSync(target) || !fs.statSync(target).isDirectory()) return { ok: false };
+    const error = await shell.openPath(target);
+    return { ok: !error, error };
+  });
+
   ipcMain.handle('dialog:openDir', async (_e, defaultPath) => {
     const r = await dialog.showOpenDialog(mainWindow, {
       title: '选择数据存放目录',
@@ -1839,7 +1916,7 @@ function registerIpc() {
         ...a,
         running: running.includes(a.package),
         iconUrl: a.iconPath && fs.existsSync(a.iconPath)
-          ? `file:///${a.iconPath.replace(/\\/g, '/').replace(/ /g, '%20')}`
+          ? require('url').pathToFileURL(a.iconPath).href
           : null,
         shortcutExists: a.shortcutPath ? fs.existsSync(a.shortcutPath) : false,
       }))
@@ -1847,9 +1924,11 @@ function registerIpc() {
   });
 
   ipcMain.handle('apk:pick', async () => {
+    const lang = store.getSettings().language;
+    const T = (zh, en, th) => (lang === 'zh-CN' ? zh : (lang === 'th' ? th : en));
     const r = await dialog.showOpenDialog(mainWindow, {
-      title: '选择要安装的 APK',
-      filters: [{ name: 'Android 应用', extensions: ['apk', 'apks', 'xapk'] }],
+      title: T('选择要安装的 APK', 'Choose APK files to install', 'เลือกไฟล์ APK ที่จะติดตั้ง'),
+      filters: [{ name: T('Android 应用', 'Android apps', 'แอป Android'), extensions: ['apk', 'apks', 'xapk'] }],
       properties: ['openFile', 'multiSelections'],
     });
     if (r.canceled) return [];
@@ -1862,6 +1941,8 @@ function registerIpc() {
     const r = await runInstall(filePath);
     return { ok: true, app: r.app, warnings: r.warnings };
   });
+
+  ipcMain.handle('play:install', (_e, link) => installFromPlay(link));
 
   ipcMain.handle('app:launch', async (_e, pkg) => runLaunch(pkg));
 

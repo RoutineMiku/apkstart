@@ -24,7 +24,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 function iconUrl(p) {
   if (!p || !fs.existsSync(p)) return '';
-  return `file:///${p.replace(/\\/g, '/').replace(/ /g, '%20')}?v=${fs.statSync(p).mtimeMs}`;
+  return `${require('url').pathToFileURL(p).href}?v=${fs.statSync(p).mtimeMs}`;
 }
 
 class AppWindow {

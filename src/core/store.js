@@ -249,8 +249,17 @@ function readJson(file, fallback) {
 function writeJson(file, data) {
   ensureDirs();
   const tmp = file + '.tmp';
-  fs.writeFileSync(tmp, JSON.stringify(data, null, 2), 'utf8');
-  fs.renameSync(tmp, file);
+  const text = JSON.stringify(data, null, 2);
+  fs.writeFileSync(tmp, text, 'utf8');
+  // OneDrive / 杀软占用时覆盖式 rename 会报 EPERM/EBUSY：留 .bak、退避重试，最后直接覆盖写
+  try { if (fs.existsSync(file)) fs.copyFileSync(file, file + '.bak'); } catch (_) { /* 备份失败不影响保存 */ }
+  for (let i = 0; i < 4; i += 1) {
+    try { fs.renameSync(tmp, file); return; } catch (_) {
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 8 * (i + 1));
+    }
+  }
+  fs.writeFileSync(file, text, 'utf8');
+  try { fs.rmSync(tmp, { force: true }); } catch (_) { /* ignore */ }
 }
 
 function deepMerge(base, patch) {
@@ -431,7 +440,8 @@ const store = {
 
   getApps() {
     const data = readJson(APPS_FILE, { apps: [] });
-    return Array.isArray(data.apps) ? data.apps : [];
+    // 没有名字的记录不是已装应用（如 Play 商店窗口留下的权限标记），不进列表
+    return Array.isArray(data.apps) ? data.apps.filter((a) => a && a.label) : [];
   },
 
   saveApps(apps) {
@@ -442,7 +452,7 @@ const store = {
     const apps = this.getApps();
     const i = apps.findIndex((a) => a.package === app.package);
     if (i >= 0) apps[i] = { ...apps[i], ...app };
-    else apps.push(app);
+    else if (app.label) apps.push(app); // 只带局部字段的更新不能凭空建记录
     this.saveApps(apps);
     return app;
   },

@@ -23,4 +23,14 @@ function safeFilePart(pkg) {
   return `invalid-${String(pkg || 'unknown').replace(/[^A-Za-z0-9_-]/g, '_').slice(0, 64)}`;
 }
 
-module.exports = { validPackageName, safeFilePart, RE_PKG };
+/** 从 Google Play 应用链接取包名；不是合法链接返回 null（结果会拼进 adb shell 命令） */
+function packageFromPlayLink(link) {
+  let u;
+  try { u = new URL(String(link || '').trim()); } catch (_) { return null; }
+  const web = /^https?:$/.test(u.protocol) && u.hostname === 'play.google.com' && u.pathname === '/store/apps/details';
+  const market = u.protocol === 'market:' && u.hostname === 'details';
+  const id = web || market ? u.searchParams.get('id') : null;
+  return validPackageName(id) ? id : null;
+}
+
+module.exports = { validPackageName, safeFilePart, packageFromPlayLink, RE_PKG };

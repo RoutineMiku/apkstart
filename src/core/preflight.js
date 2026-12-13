@@ -38,10 +38,12 @@ function psJson(script, timeout = 15000) {
     try {
       const { execFile } = require('child_process');
       execFile('powershell.exe', [
-        '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', script,
+        '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command',
+        // PowerShell 5.1 默认按 OEM 代码页输出，非中英文系统上会让整段 JSON 解析失败
+        'try { [Console]::OutputEncoding = [System.Text.Encoding]::UTF8 } catch { }; ' + script,
       ], { encoding: 'utf8', windowsHide: true, timeout }, (err, stdout) => {
         if (err) { resolve(null); return; }
-        const t = String(stdout || '').trim();
+        const t = String(stdout || '').replace(/^\uFEFF/, '').trim();
         if (!t) { resolve(null); return; }
         try { resolve(JSON.parse(t)); } catch (_) { resolve(null); }
       });
@@ -115,10 +117,7 @@ async function collect({ accel = null } = {}) {
   const usable = gpus.filter((g) => g && g.Name && !/microsoft basic|remote display|virtual display/i.test(g.Name));
   const gpu = (usable[0] || gpus[0]) || {};
   const name = String(gpu.Name || '');
-  let vendor = 'unknown';
-  if (/nvidia|geforce|rtx\s|gtx\s|quadro/i.test(name)) vendor = 'nvidia';
-  else if (/(?<!virtual\s)(amd|radeon|rx\s\d)/i.test(name)) vendor = 'amd';
-  else if (/intel|uhd\s|iris|arc\s/i.test(name)) vendor = 'intel';
+  const vendor = require('./doctor').gpuVendorOf(name);
 
   const ramBytes = Number(gpu.AdapterRAM) || 0;
   const qw = Number((raw && raw.vram) || 0);

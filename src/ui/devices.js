@@ -39,7 +39,7 @@ function errorText(r) {
       `Not enough disk space: ${gb(r.needMB)} needed, ${gb(r.freeMB)} free`,
       `พื้นที่ดิสก์ไม่พอ: ต้องการ ${gb(r.needMB)} เหลือ ${gb(r.freeMB)}`),
   };
-  return known[r.error] || r.error || T('操作失败', 'Operation failed', 'ทำรายการไม่สำเร็จ');
+  return known[r.error] || window.apkstartRuntimeText(r.error, data && data.language) || r.error || T('操作失败', 'Operation failed', 'ทำรายการไม่สำเร็จ');
 }
 const gb = (mb) => `${((Number(mb) || 0) / 1024).toFixed(1)} GB`;
 

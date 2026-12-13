@@ -64,6 +64,15 @@ function versionNumbers(v) {
  * 只在 Windows 上查 WMI；其他平台返回 'unknown'。
  * 结果缓存 10 分钟，避免每次 chooseProfile 都 spawn wmic。
  */
+/** 按显卡名认厂商；非英文系统上名字是本地化的（英特尔 / インテル / 인텔） */
+function gpuVendorOf(name) {
+  const s = String(name || '');
+  if (/nvidia|geforce|rtx\s|gtx\s|quadro|英伟达/i.test(s)) return 'nvidia';
+  if (/(?<!virtual\s)(amd|radeon|rx\s\d)|超威/i.test(s)) return 'amd';
+  if (/intel|uhd\s|iris|arc\s|英特尔|インテル|인텔/i.test(s)) return 'intel';
+  return 'unknown';
+}
+
 let _gpuVendorCache = { vendor: 'unknown', at: 0 };
 function detectGpuVendor() {
   if (process.platform !== 'win32') return 'unknown';
@@ -75,7 +84,7 @@ function detectGpuVendor() {
     try {
       names = execFileSync('powershell.exe', [
         '-NoProfile', '-Command',
-        '(Get-CimInstance Win32_VideoController).Name -join "|"',
+        '[Console]::OutputEncoding = [System.Text.Encoding]::UTF8; (Get-CimInstance Win32_VideoController).Name -join "|"',
       ], { encoding: 'utf8', windowsHide: true, timeout: 8000 });
     } catch (_) {
       // 回退到 wmic（老系统仍可用）
@@ -84,12 +93,8 @@ function detectGpuVendor() {
           { encoding: 'utf8', windowsHide: true, timeout: 5000 });
       } catch (__) { /* ignore */ }
     }
-    const lower = String(names).toLowerCase();
-    let vendor = 'unknown';
-    // 优先匹配独显（NVIDIA/AMD），虚拟显示适配器排在后面
-    if (/nvidia|geforce|rtx\s|gtx\s/.test(lower)) vendor = 'nvidia';
-    else if (/(?<!virtual\s)(amd|radeon|rx\s\d)/.test(lower)) vendor = 'amd';
-    else if (/intel|uhd\s|iris|arc\s/.test(lower)) vendor = 'intel';
+    // names 是整张显卡列表：gpuVendorOf 按 NVIDIA > AMD > Intel 取，虚拟显示适配器不会抢走独显
+    const vendor = gpuVendorOf(names);
     _gpuVendorCache = { vendor, at: Date.now() };
     return vendor;
   } catch (_) {
@@ -597,6 +602,7 @@ function vcRedistOk() {
 }
 
 module.exports = {
+  gpuVendorOf,
   hostInfo, freeDiskMB, isAsciiPath, shortPath, lcdFor, liteProfile,
   versionNumbers, gpuCandidates, detectGpuVendor, chooseProfile, planVariants,
   overridesFromSettings, autoProfile,
