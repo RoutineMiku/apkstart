@@ -6,8 +6,8 @@
 
 <p align="center"><img src="docs/images/logo.png" alt="ApkStart Logo" width="160" /></p>
 
-[![CI](https://github.com/RoutineMiku/apkstart/actions/workflows/ci.yml/badge.svg)](https://github.com/RoutineMiku/apkstart/actions/workflows/ci.yml)
-[![Release](https://img.shields.io/github/v/release/RoutineMiku/apkstart?include_prereleases&sort=semver)](https://github.com/RoutineMiku/apkstart/releases)
+[![CI](https://github.com/thfagjeen/apkstart/actions/workflows/ci.yml/badge.svg)](https://github.com/thfagjeen/apkstart/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/thfagjeen/apkstart?include_prereleases&sort=semver)](https://github.com/thfagjeen/apkstart/releases)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Platform](https://img.shields.io/badge/platform-Windows%2010%2F11%20x64-0078D6.svg)](#)
 
@@ -42,7 +42,7 @@
 
 两个源内容一致，国内建议用 Gitee：
 
-- GitHub：[github.com/RoutineMiku/apkstart/releases](https://github.com/RoutineMiku/apkstart/releases)
+- GitHub：[github.com/RoutineMiku/apkstart/releases](https://github.com/thfagjeen/apkstart/releases)
 - Gitee：[gitee.com/daily-miku/apkstart/releases](https://gitee.com/daily-miku/apkstart/releases)（国内直连快得多）
 
 安装包（三种形态，内容与版本号完全一致）：

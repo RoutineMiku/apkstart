@@ -6,6 +6,8 @@
 
 <p align="center"><img src="docs/images/logo.png" alt="Tigris Droid Logo" width="160" /></p>
 
+[![CI](https://github.com/thfagjeen/apkstart/actions/workflows/ci.yml/badge.svg)](https://github.com/thfagjeen/apkstart/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/thfagjeen/apkstart?include_prereleases&sort=semver)](https://github.com/thfagjeen/apkstart/releases)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Platform](https://img.shields.io/badge/platform-Windows%2010%2F11%20x64-0078D6.svg)](#)
 
