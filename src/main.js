@@ -8,6 +8,10 @@ const fs = require('fs');
 const path = require('path');
 
 const store = require('./core/store');
+const { translate } = require('./ui/runtime-text');
+
+/** 原生对话框 / 系统通知不经过页面翻译，在这里按当前语言换 */
+const L = (s) => translate(s, store.getSettings().language) || s;
 const { fitWindow } = require('./core/geometry');
 const { Runtime } = require('./core/engine');
 const { Installer } = require('./core/installer');
@@ -1156,20 +1160,8 @@ function openManual(payload = {}) {
 
 function notify(title, body) {
   if (store.getSettings().notifyOnInstall === false) return;
-  const lang = store.getSettings().language;
-  if (lang !== 'zh-CN') {
-    const englishNotifications = {
-      'ApkStart 仍在后台运行': 'ApkStart is still running in the background',
-      '点击托盘图标可重新打开；右键托盘可退出。': 'Click the tray icon to reopen it, or right-click the tray to quit.',
-    };
-    const thaiNotifications = {
-      'ApkStart 仍在后台运行': 'ApkStart ยังทำงานอยู่เบื้องหลัง',
-      '点击托盘图标可重新打开；右键托盘可退出。': 'คลิกไอคอนในถาดระบบเพื่อเปิดอีกครั้ง หรือคลิกขวาที่ถาดระบบเพื่อออก',
-    };
-    const table = lang === 'th' ? { ...englishNotifications, ...thaiNotifications } : englishNotifications;
-    title = table[title] || title;
-    body = table[body] || body;
-  }
+  title = L(title);
+  body = L(body);
   try {
     const { Notification } = require('electron');
     if (Notification.isSupported()) new Notification({ title, body, icon: nativeImage.createFromBuffer(ICON_PNG) }).show();
@@ -1895,7 +1887,7 @@ function registerIpc() {
 
   ipcMain.handle('dialog:openDir', async (_e, defaultPath) => {
     const r = await dialog.showOpenDialog(mainWindow, {
-      title: '选择数据存放目录',
+      title: L('选择数据存放目录'),
       defaultPath: defaultPath || store.DATA_DIR,
       properties: ['openDirectory', 'createDirectory'],
     });
@@ -2244,8 +2236,8 @@ function registerIpc() {
   ipcMain.handle('drivers:import', async () => {
     const drv = require('./core/drivers');
     const r = await dialog.showOpenDialog(mainWindow, {
-      title: '选择驱动文件（.json）',
-      filters: [{ name: '驱动 JSON', extensions: ['json'] }],
+      title: L('选择驱动文件（.json）'),
+      filters: [{ name: L('驱动 JSON'), extensions: ['json'] }],
       properties: ['openFile'],
     });
     if (r.canceled || !r.filePaths.length) return { ok: false, canceled: true };
@@ -2264,9 +2256,9 @@ function registerIpc() {
     const overview = await driverOverview();
     const tpl = drv.templateFromHost(overview.host);
     const r = await dialog.showSaveDialog(mainWindow, {
-      title: '导出本机驱动模板',
+      title: L('导出本机驱动模板'),
       defaultPath: path.join(drv.userDir(store), `${tpl.id}.json`),
-      filters: [{ name: '驱动 JSON', extensions: ['json'] }],
+      filters: [{ name: L('驱动 JSON'), extensions: ['json'] }],
     });
     if (r.canceled || !r.filePath) return { ok: false, canceled: true };
     fs.mkdirSync(path.dirname(r.filePath), { recursive: true });
@@ -2881,8 +2873,8 @@ function registerIpc() {
 
   ipcMain.handle('provision:importIso', async () => {
     const r = await dialog.showOpenDialog(mainWindow, {
-      title: '选择 Android-x86 / Bliss OS 系统镜像',
-      filters: [{ name: '系统镜像', extensions: ['iso', 'img'] }],
+      title: L('选择 Android-x86 / Bliss OS 系统镜像'),
+      filters: [{ name: L('系统镜像'), extensions: ['iso', 'img'] }],
       properties: ['openFile'],
     });
     if (r.canceled) return { ok: false, canceled: true };
@@ -2895,8 +2887,8 @@ function registerIpc() {
 
   ipcMain.handle('provision:importDisk', async () => {
     const r = await dialog.showOpenDialog(mainWindow, {
-      title: '选择已安装 Android 的虚拟磁盘',
-      filters: [{ name: '虚拟磁盘', extensions: ['qcow2', 'img', 'vmdk', 'raw'] }],
+      title: L('选择已安装 Android 的虚拟磁盘'),
+      filters: [{ name: L('虚拟磁盘'), extensions: ['qcow2', 'img', 'vmdk', 'raw'] }],
       properties: ['openFile'],
     });
     if (r.canceled) return { ok: false, canceled: true };
@@ -2955,7 +2947,7 @@ function registerIpc() {
         if (ico) fs.writeFileSync(icoPath, ico);
       }
     }
-    return assoc.registerAssociation(l.target, icoPath, l.args);
+    return assoc.registerAssociation(l.target, icoPath, l.args, { type: L('Android 应用包'), open: L('安装到 ApkStart') });
   });
 
   ipcMain.handle('assoc:unregister', () => assoc.unregisterAssociation());

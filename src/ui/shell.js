@@ -31,13 +31,8 @@ function shellTranslation(source) {
     || i18n.translate(trimmed, 'en')
     || SHELL_TEXT[trimmed];
   if (translated) return source.replace(trimmed, translated);
-  return source
-    .replace('正在为《', 'Preparing ')
-    .replace('》切换到横屏', ' for landscape')
-    .replace('》切换到竖屏', ' for portrait')
-    .replace('（重启安卓环境，约 ', ' (restarting Android, about ')
-    .replace('秒，只需一次）…', ' seconds; this is a one-time step)…')
-    .replace('重启安卓环境', 'Restarting Android');
+  const runtime = window.apkstartRuntimeText(trimmed, uiLanguage);
+  return runtime ? source.replace(trimmed, () => runtime) : source;
 }
 
 function translateShellText(node) {

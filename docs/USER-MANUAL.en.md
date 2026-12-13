@@ -1,6 +1,6 @@
 # ApkStart User Guide and Troubleshooting
 
-> Version: v0.6.4 · Platform: Windows 10/11 x64 · Updated: 2026-11-22
+> Version: v0.6.6-th.1 · Platform: Windows 10/11 x64 · Updated: 2026-12-13
 >
 > ApkStart is an Android app runner for Windows: **install Android apps like native Windows software, get a desktop icon, and launch with a double-click.**
 > This guide first shows you how to use it, then gives step-by-step fixes organized by "symptom". Every step refers to buttons and menus that actually exist in the app.
@@ -76,7 +76,7 @@ Both sources have identical content. Users in China should prefer Gitee:
 | **Installer edition** | `ApkStart-v*-Setup.exe` (about 1.3 GB) | You want desktop / Start menu shortcuts and an uninstall entry |
 | **Lightweight portable edition** | `ApkStart-v*-win64-portable.zip` (96 MiB, about 227 MB extracted) | You just want to try it first; the runtime is downloaded on first launch |
 
-> ⚠️ **Always use the latest version (currently 0.6.4).** Older versions (0.5.x and earlier) either had no bundled runtime and searched for or downloaded a 1.5 GB runtime on every start, or used the embedded window by default. This is the typical source of "very slow, will not open, a window with a rotate button appears". If you upgraded from an older version, make sure your desktop icons point to the new program folder.
+> ⚠️ **Always use the latest version (currently 0.6.6-th.1).** Older versions (0.5.x and earlier) either had no bundled runtime and searched for or downloaded a 1.5 GB runtime on every start, or used the embedded window by default. This is the typical source of "very slow, will not open, a window with a rotate button appears". If you upgraded from an older version, make sure your desktop icons point to the new program folder.
 
 ### 2.2 What happens on first launch
 
@@ -352,8 +352,8 @@ These problems almost always point to the **launch entry or window takeover**. C
 
 **① Confirm you are using the new program**
 
-- Look at the start of the log `%APPDATA%\ApkStart\logs\app.log`: it should say `start v0.6.4`. If it shows `v0.5.x`, your desktop / Start menu icon points to an old folder.
-- The old version (0.5.x) had no bundled runtime and used the embedded window by default, which gives "very slow + a shell window with a rotate button". Switch to 0.6.4 and point the shortcut to the new `ApkStart.exe`.
+- Look at the start of the log `%APPDATA%\ApkStart\logs\app.log`: it should say `start v0.6.6-th.1`. If it shows `v0.5.x`, your desktop / Start menu icon points to an old folder.
+- The old version (0.5.x) had no bundled runtime and used the embedded window by default, which gives "very slow + a shell window with a rotate button". Switch to 0.6.6-th.1 and point the shortcut to the new `ApkStart.exe`.
 
 **② Have realistic expectations for startup time**
 
@@ -513,4 +513,4 @@ When reporting a problem, please attach these three things to speed up troublesh
 
 ---
 
-This guide corresponds to v0.6.4 and is updated with releases. If the interface text differs slightly from what is written here, the text actually shown in the app takes precedence.
+This guide corresponds to v0.6.6-th.1 and is updated with releases. If the interface text differs slightly from what is written here, the text actually shown in the app takes precedence.

@@ -1516,7 +1516,7 @@ const { AdbClient, friendlyInstallError, friendlyLaunchError } = require('../src
     assert(cmpVer('1.0.0', '1.0.1') === -1, '1.0.0 小于 1.0.1');
   });
 
-  await test('fork 版本号 = 上游版本 + 第四段序号（0.6.4.1）：比上游同版本新，比上游下一版旧', () => {
+  await test('fork 版本号 = 上游版本-th.序号（0.6.6-th.1）：比上一版新，序号按数字比较', () => {
     const { cmpVer } = require('../src/core/updater');
     assert(cmpVer('0.6.4.1', '0.6.4') === 1, '0.6.4.1 应大于上游 0.6.4');
     assert(cmpVer('v0.6.4.1', '0.6.4') === 1, 'tag 带 v 前缀也一样');
@@ -1524,7 +1524,8 @@ const { AdbClient, friendlyInstallError, friendlyLaunchError } = require('../src
     assert(cmpVer('0.6.5', '0.6.4.9') === 1, '上游 0.6.5 应大于 fork 的 0.6.4.x');
     assert(cmpVer('0.6.5.1', '0.6.5') === 1, '合并上游新版后 0.6.5.1 大于 0.6.5');
     const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'package.json'), 'utf8'));
-    assert(/^\d+\.\d+\.\d+\.\d+$/.test(pkg.version), `package.json 版本应为四段数字，实际 ${pkg.version}`);
+    assert(/^\d+\.\d+\.\d+-th\.\d+$/.test(pkg.version), `package.json 版本应为 x.y.z-th.n，实际 ${pkg.version}`);
+    assert(cmpVer(pkg.version, '0.6.4.1') === 1 && cmpVer('0.6.6-th.10', '0.6.6-th.2') === 1, '新格式要能从旧四段号升上来');
   });
 
   await test('安装形态决定挑哪个资产：安装版=Setup.exe，便携版=portable.zip', () => {

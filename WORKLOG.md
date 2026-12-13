@@ -1,6 +1,6 @@
 # WORKLOG — บันทึกสถานะงาน (fork ภาษาไทย/อังกฤษของ ApkStart)
 
-อัปเดตล่าสุด: 2026-11-25
+อัปเดตล่าสุด: 2026-12-13
 อ่านไฟล์นี้ก่อนเริ่มงานทุกครั้ง และอัปเดตก่อนจบงาน อย่าทำซ้ำสิ่งที่ลงไว้ว่าเสร็จแล้ว
 
 ## ภาพรวม
@@ -12,10 +12,10 @@ fork ของ [`RoutineMiku/apkstart`](https://github.com/RoutineMiku/apkstart)
 |---|---|
 | Fork (origin) | https://github.com/thfagjeen/apkstart (สาธารณะ) |
 | ต้นฉบับ (upstream) | https://github.com/RoutineMiku/apkstart |
-| โฟลเดอร์ทำงานในเครื่อง | `C:\_Project_ProgramWindows\apkstart` |
+| โฟลเดอร์ทำงานในเครื่อง | `E:\_Project_ProgramWindows\apkstart` |
 | branch หลัก | `main` |
-| ฐานเวอร์ชัน (ต้นฉบับ) | v0.6.4 |
-| เวอร์ชันของ fork | 0.6.4.1 (เลขต้นฉบับ + ลำดับรุ่นของ fork; รุ่นถัดไป 0.6.4.2 …; รวมต้นฉบับ 0.6.5 แล้วใช้ 0.6.5.1) |
+| ฐานเวอร์ชัน (ต้นฉบับ) | v0.6.4 + การแก้บั๊กจนถึง v0.6.6 (ฟีเจอร์ใหม่ยังไม่ได้ย้าย) |
+| เวอร์ชันของ fork | 0.6.6-th.1 (`<เลขต้นฉบับ>-th.<ลำดับ>`; รุ่นถัดไป 0.6.6-th.2 …) |
 | สัญญาอนุญาต | MIT (ต้องเก็บ `LICENSE` และประกาศลิขสิทธิ์เดิมไว้) |
 | ตัวตน git ใน repo นี้ | ชื่อ `thfagjeen` อีเมล noreply ของ GitHub (ตั้งเฉพาะ repo ไม่ใช่ global) |
 
@@ -36,6 +36,14 @@ fork ของ [`RoutineMiku/apkstart`](https://github.com/RoutineMiku/apkstart)
 
 ประวัติ commit ที่ push แล้ว: `bced21e` (รวม PR #142) → `cd2d5b8` (แปลที่เหลือ) → `33b1db7` (สถานะรันไทม์/กล่องยืนยัน) → `3dc7b91` (กล่องยืนยันใน main.js)
 งานภาษาไทย / README.th / bat / เอกสารนี้ **ยังไม่ได้ commit** ณ เวลาที่เขียน (ดู `git status`)
+
+## 2026-12-13
+
+- [x] ย้ายการแก้บั๊กจากต้นฉบับ และแก้ปัญหาที่เจอตอนทดสอบกับอีมูเลเตอร์จริง (PR #2–#5 ของ fork merge แล้ว) รวมถึง `engine-test` ที่เคยล้มบนเครื่องที่มีรันไทม์ติดตั้งอยู่
+- [x] ข้อมูลที่ใช้รันทั้งหมดอยู่ใน `%APPDATA%\apkstart` (รันไทม์ใน `runtime\`, AVD ใน `avd\`) เปิด Android 16 ด้วยข้อมูลเดิมและเปิด Shopee ได้
+- [x] แปลข้อความจีนที่เหลือเป็นไทย/อังกฤษ และเปลี่ยนเลขเวอร์ชันเป็น 0.6.6-th.1
+- [ ] คำแปลชุดใหม่ (ราว 490 ข้อความ) แปลโดย AI ยังไม่ได้ดูด้วยตาทุกหน้า
+- [ ] สำเนาสำรองก่อนทดสอบอยู่ที่ `%APPDATA%\apkstart\backups\apkstart36-before-boot-2026-12-13` (ประมาณ 14 GB) ลบได้เมื่อเจ้าของเครื่องยืนยัน
 
 ## ค้างอยู่ / ยังไม่ได้ตรวจ
 
@@ -118,7 +126,7 @@ git merge upstream/main          # ถ้าชนที่ app.js / i18n.js ใ
 - `emulator.js`: ชื่อ AVD ตามเวอร์ชัน — 34 (และอิมเมจเก่ากว่า) = `apkstart` **ห้ามเปลี่ยนชื่อนี้** เพราะเป็นข้อมูลจริงของผู้ใช้เดิม, 35+ = `apkstart<API>` (`avdNameFor`) ใช้ `this.avdName` แทนค่าคงที่เดิม ชื่อ AVD ผูกกับ **อิมเมจที่ใช้จริง** (`imageChoice().api`) ไม่ใช่ค่าที่ตั้งไว้ จึงไม่มีทางไปล้างข้อมูลข้ามเวอร์ชัน
 - `layers.js` ต้องไม่ลบ `apkstart*.avd` ทุกชื่อ (regex `^apkstart\d*\.avd# WORKLOG — บันทึกสถานะงาน (fork ภาษาไทย/อังกฤษของ ApkStart)
 
-อัปเดตล่าสุด: 2026-11-25
+อัปเดตล่าสุด: 2026-12-13
 อ่านไฟล์นี้ก่อนเริ่มงานทุกครั้ง และอัปเดตก่อนจบงาน อย่าทำซ้ำสิ่งที่ลงไว้ว่าเสร็จแล้ว
 
 ## ภาพรวม
@@ -130,7 +138,7 @@ fork ของ [`RoutineMiku/apkstart`](https://github.com/RoutineMiku/apkstart)
 |---|---|
 | Fork (origin) | https://github.com/thfagjeen/apkstart (สาธารณะ) |
 | ต้นฉบับ (upstream) | https://github.com/RoutineMiku/apkstart |
-| โฟลเดอร์ทำงานในเครื่อง | `C:\_Project_ProgramWindows\apkstart` |
+| โฟลเดอร์ทำงานในเครื่อง | `E:\_Project_ProgramWindows\apkstart` |
 | branch หลัก | `main` |
 | ฐานเวอร์ชัน (ต้นฉบับ) | v0.6.4 |
 | เวอร์ชันของ fork | 0.6.4.1 (เลขต้นฉบับ + ลำดับรุ่นของ fork; รุ่นถัดไป 0.6.4.2 …; รวมต้นฉบับ 0.6.5 แล้วใช้ 0.6.5.1) |
@@ -238,11 +246,10 @@ git merge upstream/main          # ถ้าชนที่ app.js / i18n.js ใ
 - `src/core/provision.js` ใช้ `new Sources()` แบบค่าเริ่มต้น = ต้นฉบับ (`RoutineMiku/apkstart` + Gitee) เพราะไฟล์รันไทม์ (`ApkStart-runtime-*.zip`) มีเฉพาะที่ต้นฉบับ อย่าแก้ ไม่เช่นนั้นการติดตั้งครั้งแรกจะหาไฟล์รันไทม์ไม่เจอ
 - ตัวอัปเดตเทียบเวอร์ชันจาก `tag_name` ของรีลีสล่าสุดกับ `version` ใน `package.json`
 - ขั้นตอนออกรีลีสที่ fork (ทำเมื่อผู้ใช้อนุญาตเท่านั้น):
-  1. เพิ่มเลขเวอร์ชันใน `package.json` (เช่น `0.6.4.2`) แล้ว commit (เลข 4 ส่วนเท่านั้น: เทสต์ `auto-test` ตรวจรูปแบบนี้)
+  1. เพิ่มเลขเวอร์ชันใน `package.json` (เช่น `0.6.6-th.2`) แล้ว commit
   2. `.\build-exe.bat` ได้ `dist\ApkStart-win64-portable\`
-  3. `node build/zip.js dist/ApkStart-win64-portable ApkStart-v0.6.4.2-win64-portable.zip` (ชื่อไฟล์ต้องขึ้นต้น `ApkStart` และมีคำว่า `portable` ตัวอัปเดตกรองตามชื่อ)
-  4. สร้างรีลีสที่ GitHub ของ fork ด้วย tag `v0.6.4.2` แล้วแนบไฟล์ zip **รุ่นติดตั้ง (`Setup.exe`) สร้างไม่ได้กับเลข 4 ส่วน** เพราะ `electron-builder` ปฏิเสธ (ต้องเป็น semver 3 ส่วน) ถ้าจะแจกรุ่นติดตั้ง ต้องตัดสินใจเรื่องรูปแบบเลขเวอร์ชันใหม่
-- เทสต์ `test/engine-test.js` ข้อ "未安装系统时 ensure 返回 needsSetup" ล้มเหลวบนเครื่องนี้ เพราะเครื่องมีรันไทม์ Android ติดตั้งอยู่จริง (ยืนยันแล้วว่าล้มเหลวบนคอมมิตก่อนหน้าด้วย ไม่เกี่ยวกับการแก้ของเรา) ทำให้ `npm test` หยุดที่ข้อนี้ ให้รันชุดที่เหลือแยกกัน (`manual-test`, `incremental-test`, `auto-test`)
+  3. `node build/zip.js dist/ApkStart-win64-portable ApkStart-v0.6.6-th.2-win64-portable.zip` (ชื่อไฟล์ต้องขึ้นต้น `ApkStart` และมีคำว่า `portable` ตัวอัปเดตกรองตามชื่อ)
+  4. สร้างรีลีสที่ GitHub ของ fork ด้วย tag `v0.6.6-th.2` แล้วแนบไฟล์ zip (รุ่นติดตั้ง `Setup.exe` สร้างได้แล้วกับเลขรูปแบบนี้ แต่ยังไม่ได้ทดลอง)
 
 ### คู่มือในตัว (หลายภาษา)
 - แก้เนื้อหาที่ `docs/USER-MANUAL.md` (จีน), `docs/USER-MANUAL.en.md`, `docs/USER-MANUAL.th.md` แล้วสร้าง HTML ใหม่: `python docs/build-manual-html.py` (หรือใส่ `zh` / `en` / `th`) ผลลัพธ์อยู่ที่ `src/ui/manual*.html` (ต้อง commit ด้วย เพราะแอปโหลดจากตรงนั้น)

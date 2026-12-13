@@ -14,7 +14,7 @@ function localizeTextNode(node) {
   const leading = source.match(/^\s*/)[0];
   const trailing = source.match(/\s*$/)[0];
   const output = key && splashLanguage !== 'zh-CN'
-    ? i18n.translate(key, splashLanguage) || i18n.translate(key, 'en') || source
+    ? i18n.translate(key, splashLanguage) || i18n.translate(key, 'en') || window.apkstartRuntimeText(key, splashLanguage) || source
     : source;
   const localized = output === source ? source : `${leading}${output}${trailing}`;
   translatedText.set(node, { source, output: localized });
@@ -82,7 +82,7 @@ api?.onProgress?.((p) => {
     $('progressBar').style.width = Math.min(100, Math.max(0, p.percent)) + '%';
   }
   if (p.message && $('status')) {
-    $('status').textContent = p.message;
+    $('status').textContent = p.message; // observer 负责翻译
   }
 });
 

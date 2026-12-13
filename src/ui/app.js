@@ -1397,7 +1397,7 @@ function localizedTextCore(source) {
   if (localeTranslation) return `${leading}${localeTranslation}${trailing}`;
   if (uiLanguage === 'th') {
     const thai = thaiDynamicText(key);
-    if (thai) return `${leading}${thai}${trailing}`;
+    if (thai && !/[\u3400-\u9fff]/.test(thai)) return `${leading}${thai}${trailing}`;
   }
   const translated = UI_TEXT[key];
   if (translated) return `${leading}${translated}${trailing}`;
@@ -1465,6 +1465,9 @@ function localizedTextCore(source) {
     [/^正在准备 Android 运行时…$/, () => 'Preparing Android runtime…'],
     [/^正在准备 Android 系统镜像…$/, () => 'Preparing Android system image…'],
   ];
+  // 开机 / 安装 / 诊断消息（用原文翻译，保留换行）
+  const runtimeText = window.apkstartRuntimeText && window.apkstartRuntimeText(source.trim(), uiLanguage);
+  if (runtimeText) return `${leading}${runtimeText}${trailing}`;
   for (const [pattern, render] of progressPatterns) {
     const match = key.match(pattern);
     if (match) return `${leading}${render(...match)}${trailing}`;
@@ -1478,9 +1481,6 @@ function localizedTextCore(source) {
   if (profile) {
     return `${leading}Automatic: ${profile[1]} GB memory · ${profile[2]} CPU cores · ${profile[3]} rendering · ${profile[4] === '硬件加速' ? 'hardware acceleration' : 'software emulation'} · ${profile[5] === '按需快照' ? 'on-demand snapshots' : 'cold boot'}${profile[6] ? ' · lightweight container' : ''} · port ${profile[7]}${trailing}`;
   }
-  // 开机 / 安装 / 诊断消息（用原文翻译，保留换行）
-  const runtimeText = window.apkstartRuntimeText && window.apkstartRuntimeText(source.trim(), uiLanguage);
-  if (runtimeText) return `${leading}${runtimeText}${trailing}`;
   const phraseOutput = (uiLanguage === 'th' ? UI_TRANSLATION_PHRASES_TH : UI_TRANSLATION_PHRASES).reduce(
     (text, [from, to]) => text.replaceAll(from, to),
     key,
