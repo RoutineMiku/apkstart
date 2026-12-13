@@ -1,800 +1,800 @@
-# ApkStart 离线解析栈代码走读（WIP）
+# ApkStart offline parsing stack code walkthrough (WIP)
 
-> 面向对象：要接手本项目、继续开发「APK → 图标 → 快捷方式」这条链的工程师。
-> 阅读方式：只读代码 + grep 调用点，未运行任何会改状态的命令。
-> 版本基准：`package.json` version `0.3.5`（electron ^33.4.11，node >=20）。
-> 所有 `文件:行号` 均对应当前工作区快照，改动后请顺手更新。
+> Audience: engineers who are taking over this project and will keep developing the "APK → icon → shortcut" chain.
+> How it was read: only reading code + grepping call sites; no state-changing commands were run.
+> Version baseline: `package.json` version `0.3.5` (electron ^33.4.11, node >=20).
+> All `file:line` references correspond to the current workspace snapshot; please update them as you make changes.
 
-被走读的文件（`src/core/*.js` 一共 29 个，这里只覆盖解析/图标/关联/版本/日志这一组）：
+The files walked through (there are 29 `src/core/*.js` files in total; only the parsing/icon/association/version/log group is covered here):
 
-| 文件 | 行数 | 一句话定位 |
+| File | Lines | One-line summary |
 |---|---|---|
-| `src/core/zip.js` | 236 | 只用 `zlib` 的 ZIP 读取器（内存版 + fd 流式版） |
-| `src/core/axml.js` | 167 | AndroidManifest.xml 的二进制 XML 解析器 |
-| `src/core/arsc.js` | 233 | resources.arsc 精简解析器（@0x7f 引用还原） |
-| `src/core/png.js` | 132 | 零依赖 PNG 编码器 + 程序化品牌图标 |
-| `src/core/apk.js` | 190 | APK 元信息总入口 `parseApk()` |
-| `src/core/shortcut.js` | 183 | 多尺寸 ICO 生成 + .lnk 写入 |
-| `src/core/assoc.js` | 68 | HKCU 下的 .apk 文件关联 |
-| `src/core/version.js` | 36 | 版本号比较（为避免循环依赖单列） |
-| `src/core/logfile.js` | 52 | 追加写 + 按大小滚动（日志/工具小模块） |
-| `src/core/display.js` | 59 | 显示适配纯计算（附：同属「纯工具」小模块） |
+| `src/core/zip.js` | 236 | ZIP reader using only `zlib` (in-memory version + fd streaming version) |
+| `src/core/axml.js` | 167 | Binary XML parser for AndroidManifest.xml |
+| `src/core/arsc.js` | 233 | Slimmed-down resources.arsc parser (resolves @0x7f references) |
+| `src/core/png.js` | 132 | Zero-dependency PNG encoder + procedural brand icon |
+| `src/core/apk.js` | 190 | Main entry point for APK metadata, `parseApk()` |
+| `src/core/shortcut.js` | 183 | Multi-size ICO generation + .lnk writing |
+| `src/core/assoc.js` | 68 | .apk file association under HKCU |
+| `src/core/version.js` | 36 | Version number comparison (separate file to avoid a circular dependency) |
+| `src/core/logfile.js` | 52 | Append + size-based rotation (small log/utility module) |
+| `src/core/display.js` | 59 | Pure display-fitting calculations (appendix: likewise a small "pure utility" module) |
 
 ---
 
 ## 1. `src/core/zip.js`
 
-### 职责
-用 Node 内置 `zlib` 实现的最小 ZIP 读取器：只解析中央目录，按需解压单个条目；另有一个基于文件描述符的流式版本，专门对付 GB 级系统镜像。
+### Responsibility
+A minimal ZIP reader built on Node's built-in `zlib`: it parses only the central directory and decompresses individual entries on demand; there is also a file-descriptor-based streaming version, specifically for GB-sized system images.
 
-### 对外接口
+### Public interface
 ```js
 const { ZipArchive, ZipFile } = require('./zip');
 
-new ZipArchive(buffer /*: Buffer，整包 */)
-  .entries        // Map<string, {name, flags, method, compSize, uncompSize, localOffset}>  ← 公开字段，外部直接读
+new ZipArchive(buffer /*: Buffer, the whole package */)
+  .entries        // Map<string, {name, flags, method, compSize, uncompSize, localOffset}>  ← public field, read directly from outside
   .has(name)      // → boolean
   .names()        // → string[]
-  .find(re)       // (RegExp) → string[]（匹配条目名）
-  .read(name)     // → Buffer | null（条目不存在返回 null；本地头损坏/压缩方式不支持则 throw）
-  .pipeTo(name, dest /*: Writable */)  // → Promise<number>（resolve 未压缩大小，便于校验落盘字节数）
+  .find(re)       // (RegExp) → string[] (matching entry names)
+  .read(name)     // → Buffer | null (returns null if the entry does not exist; throws if the local header is corrupt / the compression method is unsupported)
+  .pipeTo(name, dest /*: Writable */)  // → Promise<number> (resolves to the uncompressed size, handy for verifying the number of bytes written to disk)
 
 new ZipFile(filePath /*: string */)
-  .size           // 文件字节数
-  .entries        // 同上
-  .has / .names / .find          // 同上
-  .close()        // 幂等；fd 置 null
-  .read(name)     // → Buffer（不存在时 throw，不是返回 null —— 与 ZipArchive 不一致！）
+  .size           // file size in bytes
+  .entries        // same as above
+  .has / .names / .find          // same as above
+  .close()        // idempotent; fd is set to null
+  .read(name)     // → Buffer (throws if it does not exist, it does not return null -- inconsistent with ZipArchive!)
   .pipeTo(name, dest)  // → Promise<number>
 ```
-> 注意接口不对称：`ZipArchive.read` 缺条目返回 `null`，`ZipFile.read` 抛 `条目不存在`。`apk.js` 里对 `zip.read(...)` 的结果有 `if (data && ...)` 的空值判断，是因为前者。
+> Note the interface asymmetry: `ZipArchive.read` returns `null` for a missing entry, while `ZipFile.read` throws `条目不存在` ("entry does not exist"). The `if (data && ...)` null checks on the result of `zip.read(...)` in `apk.js` are there because of the former.
 
-### 内部关键实现
+### Key internals
 
-**ZipArchive —— 整包读内存（不是流式）**
-- 构造函数直接吃调用方给的 `Buffer`（`zip.js:14`），自己不碰磁盘。所以「是否整包读内存」取决于调用方：`apk.js:78` 是 `fs.readFileSync`，`installer.js:27` 也是 → **APK 解析路径 100% 整包驻留内存**。
-- `_parse()`（`zip.js:20`）：从尾部 `buf.length-22` 往前扫 `EOCD_SIG`，下界 `buf.length - 65557`（`zip.js:23`，= 22 字节 EOCD + 65535 字节最大注释）。找到后 `total` 取 `+10`（u16），中央目录偏移取 `+16`（u32）。
-- 中央目录循环（`zip.js:32-47`）：按 46 + nameLen + extraLen + commentLen 步进，字段偏移 8/10/20/24/28/30/32/42 与 PKZIP 规范一致；名字一律按 UTF-8 解（`zip.js:42`），**没有处理 GP flags bit 11**。
-- `read()`（`zip.js:54`）：先校验本地文件头签名 `LOC_SIG`，再用**本地头**里的 nameLen/extraLen 算数据起点（`zip.js:61-63`，不能用中央目录的长度，两者可以不等）；`method 0` 返回 `Buffer.from(raw)`（**复制一份**，`zip.js:65`）；`method 8` 用 `zlib.inflateRawSync`（`zip.js:66`）。
-- `pipeTo()`（`zip.js:80`）：把 `raw` 按 1MB 切片喂 `createInflateRaw`，用 `write()` 返回 false 时 `once('drain')` 续推（`zip.js:105-116`）；`dest.on('finish')` 与 `dest.on('error')` 共用 `done`，成功后 resolve `e.uncompSize`（调用方可拿它校验字节数）。**注意数据本来就在内存里，分片只是避免 zlib 一次吞 GB 数据，不是省内存。**
+**ZipArchive -- reads the whole package into memory (not streaming)**
+- The constructor takes the `Buffer` supplied by the caller directly (`zip.js:14`) and never touches the disk itself. So "whether the whole package is read into memory" depends on the caller: `apk.js:78` uses `fs.readFileSync`, and so does `installer.js:27` → **the APK parsing path holds the whole package in memory 100% of the time**.
+- `_parse()` (`zip.js:20`): scans backwards from the tail at `buf.length-22` looking for `EOCD_SIG`, with a lower bound of `buf.length - 65557` (`zip.js:23`, = 22-byte EOCD + 65535-byte maximum comment). Once found, `total` is taken from `+10` (u16) and the central directory offset from `+16` (u32).
+- Central directory loop (`zip.js:32-47`): steps by 46 + nameLen + extraLen + commentLen; the field offsets 8/10/20/24/28/30/32/42 match the PKZIP specification; names are always decoded as UTF-8 (`zip.js:42`), and **GP flags bit 11 is not handled**.
+- `read()` (`zip.js:54`): first validates the local file header signature `LOC_SIG`, then computes the data start using the nameLen/extraLen from the **local header** (`zip.js:61-63`; the central directory lengths cannot be used, as the two may differ); `method 0` returns `Buffer.from(raw)` (**makes a copy**, `zip.js:65`); `method 8` uses `zlib.inflateRawSync` (`zip.js:66`).
+- `pipeTo()` (`zip.js:80`): feeds `raw` into `createInflateRaw` in 1MB slices; when `write()` returns false it resumes pushing on `once('drain')` (`zip.js:105-116`); `dest.on('finish')` and `dest.on('error')` share `done`, and on success it resolves `e.uncompSize` (the caller can use it to verify the byte count). **Note that the data is already in memory; slicing only keeps zlib from swallowing GBs of data at once, it does not save memory.**
 
-**ZipFile —— fd + 尾部窗口**
-- 构造：`fs.openSync(path,'r')` + `statSync`（`zip.js:134-135`），`_parse()` 失败时自动 `close()` 再抛（`zip.js:137`，防 fd 泄漏）。
-- 只读尾部 `min(size, 22 + 65557 + 4096)` 字节（`zip.js:152`，最多 69675B）做 EOCD 扫描；若中央目录不在这个窗口里（超长注释等），单独 `readAt(cdOffset, min(eocdAbs-cdOffset, 64MB))`（`zip.js:166-172`）。
-- `_readAt`（`zip.js:145`）：`Buffer.alloc(len)` + **一次** `fs.readSync`。POSIX 允许短读，这里没有循环重试 → 理论上 64MB 中央目录可能被静默截断（Windows 本地文件通常不会触发，换网络盘/虚拟盘要小心）。
-- `read()`（`zip.js:206`）把整条 `compSize` 读进内存再 inflate —— **大条目依旧撞 2GB 上限**；`pipeTo()`（`zip.js:214`）才是流式：`createReadStream(null,{fd, autoClose:false, start, end})`，`end` 是**闭区间**（`zip.js:203` 已经是 `start+compSize-1`）。
-- `_range()`（`zip.js:195`）每次读 30 字节本地头校验签名，返回 `{e,start,end}`。
+**ZipFile -- fd + tail window**
+- Construction: `fs.openSync(path,'r')` + `statSync` (`zip.js:134-135`); if `_parse()` fails it automatically calls `close()` before rethrowing (`zip.js:137`, to prevent an fd leak).
+- Reads only the last `min(size, 22 + 65557 + 4096)` bytes (`zip.js:152`, at most 69675B) for the EOCD scan; if the central directory is not inside this window (very long comment, etc.), it separately does `readAt(cdOffset, min(eocdAbs-cdOffset, 64MB))` (`zip.js:166-172`).
+- `_readAt` (`zip.js:145`): `Buffer.alloc(len)` + **a single** `fs.readSync`. POSIX allows short reads and there is no retry loop here → in theory a 64MB central directory could be silently truncated (local files on Windows normally don't trigger this; be careful if you switch to a network drive / virtual drive).
+- `read()` (`zip.js:206`) reads the entire `compSize` into memory and then inflates -- **large entries still hit the 2GB limit**; `pipeTo()` (`zip.js:214`) is the truly streaming one: `createReadStream(null,{fd, autoClose:false, start, end})`, where `end` is **inclusive** (`zip.js:203` is already `start+compSize-1`).
+- `_range()` (`zip.js:195`) reads the 30-byte local header each time to validate the signature, and returns `{e,start,end}`.
 
-**2GB 限制到底在哪几行**
-| 位置 | 含义 |
+**Exactly which lines carry the 2GB limit**
+| Location | Meaning |
 |---|---|
-| `zip.js:75-79`（注释） | 明确记录「GB 级条目无法整块 inflate，会撞 Node 的 2GB 单 Buffer 上限」，这是 `pipeTo` 存在的原因 |
-| `zip.js:37` / `zip.js:180` | `uncompSize`、`compSize` 用 `readUInt32LE` 读 → **没有 Zip64**，>4GiB 的条目会读到被截断/别名的值 |
-| `zip.js:29-30` / `161-162` | `total` 是 u16（条目数 >65535 就不成立），`cdOffset` 是 u32（Zip64 下为 `0xffffffff`，会命中 `zip.js:166` 的「偏移异常」分支并抛错） |
-| `zip.js:208` | `ZipFile.read()` 为整条 `compSize` 分配一次 Buffer → 单条 >2GB 直接 `ERR_BUFFER_TOO_LARGE` |
-| `apk.js:78` | `readFileSync` 整包 → 单个 APK >2GB（或 >`buffer.constants.MAX_LENGTH`）在读取阶段就失败，根本进不到 zip 层 |
+| `zip.js:75-79` (comment) | Explicitly records that "GB-sized entries cannot be inflated in one block, because they hit Node's 2GB single-Buffer limit"; this is why `pipeTo` exists |
+| `zip.js:37` / `zip.js:180` | `uncompSize` and `compSize` are read with `readUInt32LE` → **no Zip64**; entries >4GiB read as truncated/aliased values |
+| `zip.js:29-30` / `161-162` | `total` is u16 (breaks when the entry count is >65535), `cdOffset` is u32 (it is `0xffffffff` under Zip64, which hits the "abnormal offset" branch at `zip.js:166` and throws) |
+| `zip.js:208` | `ZipFile.read()` allocates one Buffer for the entire `compSize` → a single entry >2GB fails immediately with `ERR_BUFFER_TOO_LARGE` |
+| `apk.js:78` | `readFileSync` of the whole package → a single APK >2GB (or >`buffer.constants.MAX_LENGTH`) fails at the reading stage and never even reaches the zip layer |
 
-### 坑点与不变量
-1. **本地头 vs 中央目录的 nameLen/extraLen 必须各自读**（`zip.js:61-63`、`198-202`）。两者可能不同（尤其带 data descriptor 或对齐填充时），拿中央目录的值去算本地数据起点是最常见的改坏方式。
-2. **data descriptor（GP bit 3）不需要特殊处理**：因为压缩后大小取自中央目录（`zip.js:36/179`），本地头里那三个字段是 0 也无所谓。这一点比很多流式 ZIP 解析器稳。
-3. **加密位没有检查**：`flags` 只被保存（`zip.js:34`），从未判断 bit 0；加密条目会以「inflate 失败」的形式报错，错误信息不指向真正原因。
-4. **中央目录截断会静默少条目**：`zip.js:176` 的 `break` 在 `off+46 > cd.length` 或签名不对时直接退出，不抛错。表现是「APK 明明有 lib/，abis 却是空」。
-5. `ZipArchive.entries` 是公开 `Map`，`apk.js:31`、`apk.js:44`、`provision.js:608` 都直接 `entries.get(name)` 读 `uncompSize`，改数据结构会牵连三处。
-6. `pipeTo` 的 `dest` 必须是可写流且由调用方创建（`provision.js:611`、`updater.js:239` 都是 `fs.createWriteStream`），函数内部不 close dest、只等 `finish`。
-7. `ZipFile` 用完必须 `close()`（`provision.js:619` 用 `finally`，`updater.js:249` 也是），否则 fd 泄漏。
-8. 名字解码统一 `utf8`，GBK 文件名的老 ZIP 会乱码，但 APK 场景都是 ASCII 路径，无实际影响。
+### Pitfalls and invariants
+1. **The nameLen/extraLen of the local header and of the central directory must each be read separately** (`zip.js:61-63`, `198-202`). The two can differ (especially with a data descriptor or alignment padding); using the central directory values to compute the local data start is the most common way to break this.
+2. **The data descriptor (GP bit 3) needs no special handling**: because the compressed size is taken from the central directory (`zip.js:36/179`), it doesn't matter that those three fields in the local header are 0. In this respect it is more robust than many streaming ZIP parsers.
+3. **The encryption bit is not checked**: `flags` is only stored (`zip.js:34`), bit 0 is never tested; encrypted entries fail as an "inflate failure", with an error message that does not point to the real cause.
+4. **A truncated central directory silently drops entries**: the `break` at `zip.js:176` exits immediately when `off+46 > cd.length` or the signature is wrong, without throwing. It shows up as "the APK clearly has lib/, yet abis is empty".
+5. `ZipArchive.entries` is a public `Map`; `apk.js:31`, `apk.js:44` and `provision.js:608` all call `entries.get(name)` directly to read `uncompSize`, so changing the data structure affects three places.
+6. The `dest` of `pipeTo` must be a writable stream created by the caller (`provision.js:611` and `updater.js:239` both use `fs.createWriteStream`); the function does not close dest, it only waits for `finish`.
+7. `ZipFile` must be `close()`d after use (`provision.js:619` uses `finally`, so does `updater.js:249`), otherwise the fd leaks.
+8. Name decoding is always `utf8`, so old ZIPs with GBK filenames come out garbled, but APK scenarios are all ASCII paths, so there is no practical impact.
 
-### 被谁调用
-`ZipArchive`：
-- `src/core/apk.js:8`（require）、`apk.js:79`（`parseApk` 主路径）
-- `src/core/installer.js:12`、`installer.js:27`（`parseBundle`，拆 .apks/.xapk）
-- `src/core/provision.js:15`、`provision.js:595`（小包走内存版）
-- `test/run-tests.js:29`、`57`；`test/run-tests.js:119`、`124`（真实夹具）
-- `test/engine-test.js:167`、`194`
-- `test/auto-test.js:277`、`319`
+### Who calls it
+`ZipArchive`:
+- `src/core/apk.js:8` (require), `apk.js:79` (main `parseApk` path)
+- `src/core/installer.js:12`, `installer.js:27` (`parseBundle`, unpacks .apks/.xapk)
+- `src/core/provision.js:15`, `provision.js:595` (small packages take the in-memory version)
+- `test/run-tests.js:29`, `57`; `test/run-tests.js:119`, `124` (real fixtures)
+- `test/engine-test.js:167`, `194`
+- `test/auto-test.js:277`, `319`
 
-`ZipFile`：
-- `src/core/provision.js:15`、`595`（>64MB 走文件版）
-- `src/core/updater.js:21`、`230`（`_extract`，更新包解压）
-- `test/auto-test.js:277`、`320`（与 `ZipArchive` 一致性对比）
+`ZipFile`:
+- `src/core/provision.js:15`, `595` (>64MB takes the file version)
+- `src/core/updater.js:21`, `230` (`_extract`, unpacking update packages)
+- `test/auto-test.js:277`, `320` (consistency comparison with `ZipArchive`)
 
-`pipeTo`：
-- `src/core/provision.js:611`、`src/core/updater.js:239`、`src/core/zip.js:80`（自身）
+`pipeTo`:
+- `src/core/provision.js:611`, `src/core/updater.js:239`, `src/core/zip.js:80` (itself)
 
-### 测试覆盖
-- `test/run-tests.js:30` 「能解析自身所在项目的 package.json 压缩包结构」——名字唬人，实际是手搓一个最小 stored zip（`run-tests.js:32-57`），只覆盖 `has` + `read`。
-- `test/engine-test.js:166` 「内置 ZIP 解压可用」——经由 `Provisioner.extractZip`（`provision.js:591`）间接覆盖 `ZipArchive` + `pipeTo`。
-- `test/auto-test.js:275` 「ZipFile 与 ZipArchive 对同一压缩包的解析结果一致（含 deflate 与流式 pipeTo）」——唯一同时压 stored/deflate、`read`/`pipeTo`、两个类的用例，`auto-test.js:278-315` 自己拼字节。
-- **缺口**：没有 Zip64、没有「中央目录被截断」、没有加密位、没有 `find()` 的用例；`ZipFile.read()` 的大条目路径无覆盖。
+### Test coverage
+- `test/run-tests.js:30` 「能解析自身所在项目的 package.json 压缩包结构」 ("can parse the archive structure of its own project's package.json") -- the name sounds impressive, but it actually hand-builds a minimal stored zip (`run-tests.js:32-57`) and covers only `has` + `read`.
+- `test/engine-test.js:166` 「内置 ZIP 解压可用」 ("built-in ZIP extraction works") -- indirectly covers `ZipArchive` + `pipeTo` via `Provisioner.extractZip` (`provision.js:591`).
+- `test/auto-test.js:275` 「ZipFile 与 ZipArchive 对同一压缩包的解析结果一致（含 deflate 与流式 pipeTo）」 ("ZipFile and ZipArchive parse the same archive identically, including deflate and streaming pipeTo") -- the only case that exercises stored/deflate, `read`/`pipeTo` and both classes together; `auto-test.js:278-315` assembles the bytes itself.
+- **Gaps**: no cases for Zip64, a "truncated central directory", the encryption bit, or `find()`; the large-entry path of `ZipFile.read()` is uncovered.
 
 ---
 
 ## 2. `src/core/axml.js`
 
-### 职责
-把 APK 里编译后的 `AndroidManifest.xml`（二进制 XML / AXML）解析成普通 DOM 树，供上层按标签/属性查询。
+### Responsibility
+Parses the compiled `AndroidManifest.xml` inside an APK (binary XML / AXML) into an ordinary DOM tree for upper layers to query by tag/attribute.
 
-### 对外接口
+### Public interface
 ```js
 const { parseAxml, attr, attrValue, children, ANDROID_NS, TYPE_REFERENCE } = require('./axml');
 
-parseAxml(buffer /*: Buffer */)   // → node（根为 manifest；不是 AXML 或空清单会 throw）
+parseAxml(buffer /*: Buffer */)   // → node (the root is manifest; throws if it is not AXML or the manifest is empty)
 // node = { name: string, attrs: Attr[], children: node[], parent: node|null }
 // Attr = {
-//   ns: string,        // '' 表示无命名空间（nsIdx = 0xffffffff）
-//   prefix: string,    // 由命名空间 start/end 事件维护，取到的是「最后声明」的 prefix
-//   name: string,      // 属性名（字符串池）
-//   value: string|number|boolean|null,  // rawValue 优先，其次按 dataType 解释
-//   refId: number|null,   // 仅 dataType=TYPE_REFERENCE(0x01) 时有值（无符号）
-//   dataType: number,  // Res_value.dataType 原值
-//   typed: string|number|boolean|null,  // reference 时为 null，其余同 value
+//   ns: string,        // '' means no namespace (nsIdx = 0xffffffff)
+//   prefix: string,    // maintained by namespace start/end events; you get the "last declared" prefix
+//   name: string,      // attribute name (string pool)
+//   value: string|number|boolean|null,  // rawValue takes priority, otherwise interpreted by dataType
+//   refId: number|null,   // has a value only when dataType=TYPE_REFERENCE(0x01) (unsigned)
+//   dataType: number,  // original value of Res_value.dataType
+//   typed: string|number|boolean|null,  // null for references, otherwise same as value
 // }
 
-attr(node, name, ns = ANDROID_NS)   // → Attr | null；ns 传 null 表示不限命名空间
+attr(node, name, ns = ANDROID_NS)   // → Attr | null; passing ns as null means any namespace
 attrValue(node, name, ns = ANDROID_NS)  // → Attr.typed | null
-children(node, name)                // → node[]（按标签名过滤，不递归）
+children(node, name)                // → node[] (filtered by tag name, not recursive)
 ANDROID_NS = 'http://schemas.android.com/apk/res/android'
 TYPE_REFERENCE = 0x01
 ```
 
-### 内部关键实现
+### Key internals
 
-**`readStringPool(buf, start)`（`axml.js:26-62`）**
-- 头：`type@0`、`headerSize@2`、`chunkSize@4`、`count@8`、`flags@16`、`stringsStart@20`；`isUtf8 = flags & 0x100`（`axml.js:34`）。
-- 偏移表紧跟头：`start + headerSize + i*4`（`axml.js:38`）；字符串基址 `start + stringsStart`（`axml.js:40`）。
-- UTF-8 池要读**两个**变长长度：先是「UTF-16 长度」（可 1~2 字节，`axml.js:47-48`），再是「UTF-8 字节长度」（`axml.js:50-51`），切片用**后者**。UTF-16 池则是 1~2 个 u16 的长度，且单位是 code unit（切片 `len*2`，`axml.js:58`）。
-- 返回 `{ strings, chunkSize }`，调用方只取 `strings`（`axml.js:88`）。
+**`readStringPool(buf, start)` (`axml.js:26-62`)**
+- Header: `type@0`, `headerSize@2`, `chunkSize@4`, `count@8`, `flags@16`, `stringsStart@20`; `isUtf8 = flags & 0x100` (`axml.js:34`).
+- The offset table immediately follows the header: `start + headerSize + i*4` (`axml.js:38`); the string base is `start + stringsStart` (`axml.js:40`).
+- A UTF-8 pool requires reading **two** variable-length lengths: first the "UTF-16 length" (may be 1~2 bytes, `axml.js:47-48`), then the "UTF-8 byte length" (`axml.js:50-51`), and the slice uses the **latter**. A UTF-16 pool has a length of 1~2 u16s, and the unit is the code unit (slice `len*2`, `axml.js:58`).
+- Returns `{ strings, chunkSize }`; the caller takes only `strings` (`axml.js:88`).
 
-**`parseAxml(buffer)`（`axml.js:67-150`）**
-- 头部校验 `RES_XML_TYPE(0x0003)`（`axml.js:69`），`pos = readUInt16LE(2)`（headerSize），`total = readUInt32LE(4)`（`axml.js:72-73`）。
-- 逐 chunk 循环 `while (pos + 8 <= total && pos < buf.length)`（`axml.js:81`），读 `type/headerSize/chunkSize`，`chunkSize <= 0` 直接 `break` 防死循环（`axml.js:85`）。
-- 命名空间：`nsStack` 存 uri，`prefixByUri` 记 uri→prefix（`axml.js:76-77`）；START 时同时 push + set，END 时只 pop（`axml.js:89-97`）。**同一 uri 多次声明时 prefix 是「后覆盖前」**，`prefixByUri` 从不清理。
-- START_ELEMENT（`axml.js:98`）：
+**`parseAxml(buffer)` (`axml.js:67-150`)**
+- The header is checked for `RES_XML_TYPE(0x0003)` (`axml.js:69`), `pos = readUInt16LE(2)` (headerSize), `total = readUInt32LE(4)` (`axml.js:72-73`).
+- Chunk-by-chunk loop `while (pos + 8 <= total && pos < buf.length)` (`axml.js:81`), reading `type/headerSize/chunkSize`; if `chunkSize <= 0` it `break`s immediately to prevent an infinite loop (`axml.js:85`).
+- Namespaces: `nsStack` stores the uri, `prefixByUri` records uri→prefix (`axml.js:76-77`); on START it both pushes and sets, on END it only pops (`axml.js:89-97`). **When the same uri is declared more than once, the prefix is "later overwrites earlier"**, and `prefixByUri` is never cleared.
+- START_ELEMENT (`axml.js:98`):
   ```js
   nameIdx   = readUInt32LE(pos + 20)
-  attrStart = readUInt16LE(pos + 24)   // 相对 ResXMLTree_attrExt 的偏移
-  attrSize  = readUInt16LE(pos + 26)   // 单个属性大小，正常 20
+  attrStart = readUInt16LE(pos + 24)   // offset relative to ResXMLTree_attrExt
+  attrSize  = readUInt16LE(pos + 26)   // size of a single attribute, normally 20
   attrCount = readUInt16LE(pos + 28)
   const attrBase = pos + 16 + attrStart;   // ★ axml.js:106
   ```
-- 每个属性 20 字节：`ns@0`、`name@4`、`rawValue@8`、`value.size@12`、`value.res0@14`、`value.dataType@15`、`value.data@16`（`axml.js:109-113`）。
-- 取值顺序：**rawValue 存在就用池字符串**（`axml.js:120-121`）→ 否则 `TYPE_STRING` 拿 `data` 当池索引（`122-123`）→ `TYPE_REFERENCE` 只记 `refId`（`124-126`）→ boolean（`127-128`）→ dec/hex（`129-130`，`| 0` 变有符号 32 位）。
-- 树构建：新节点 `parent` 指向栈顶，push 进父节点后自身入栈（`axml.js:104`、`139-140`）；END_ELEMENT 只弹一层（`141-142`）。
-- 收尾：找 `root.children` 里名为 `manifest` 的，找不到就取第一个（`axml.js:147`）；完全没有则抛「APK 清单为空」（`148`）。
+- Each attribute is 20 bytes: `ns@0`, `name@4`, `rawValue@8`, `value.size@12`, `value.res0@14`, `value.dataType@15`, `value.data@16` (`axml.js:109-113`).
+- Value resolution order: **if rawValue exists, use the pool string** (`axml.js:120-121`) → otherwise for `TYPE_STRING` take `data` as the pool index (`122-123`) → for `TYPE_REFERENCE` only record `refId` (`124-126`) → boolean (`127-128`) → dec/hex (`129-130`, `| 0` turns it into a signed 32-bit value).
+- Tree building: a new node's `parent` points to the top of the stack; it is pushed into the parent node and then pushed onto the stack itself (`axml.js:104`, `139-140`); END_ELEMENT pops only one level (`141-142`).
+- Wrap-up: looks for the child of `root.children` named `manifest`, and takes the first one if not found (`axml.js:147`); if there is none at all it throws 「APK 清单为空」 ("APK manifest is empty") (`148`).
 
-### 坑点与不变量
+### Pitfalls and invariants
 
-1. **`attributeStart` 的基准（`axml.js:105-106`）是全文件最容易被改坏的一行。**
-   `ResXMLTree_node` 头是 16 字节（type 2 + headerSize 2 + chunkSize 4 + lineNumber 4 + comment 4），`ResXMLTree_attrExt` 从 chunk+16 开始，而 `attributeStart` 是**相对 attrExt 的偏移**（正常值 20 = attrExt 自身的 sizeof）。所以正确公式是 `pos + 16 + attrStart`。
-   改成 `pos + attrStart` 或 `pos + headerSize + attrStart` 都不会崩，只会**静默解出错位的属性名/命名空间**，外部表现是：应用名退回包名、图标走启发式兜底、`package` 变 `undefined`。目前**没有任何断言或合成字节用例**守住它。
+1. **The base of `attributeStart` (`axml.js:105-106`) is the single line in the whole file that is easiest to break.**
+   The `ResXMLTree_node` header is 16 bytes (type 2 + headerSize 2 + chunkSize 4 + lineNumber 4 + comment 4), `ResXMLTree_attrExt` starts at chunk+16, and `attributeStart` is an **offset relative to attrExt** (normal value 20 = the sizeof of attrExt itself). So the correct formula is `pos + 16 + attrStart`.
+   Changing it to `pos + attrStart` or `pos + headerSize + attrStart` will not crash; it just **silently decodes misaligned attribute names/namespaces**, and the outward symptoms are: the app name falls back to the package name, the icon goes to the heuristic fallback, and `package` becomes `undefined`. At present **no assertion or synthetic-byte test case** guards it.
 
-2. **`package` 属性没有命名空间**：`apk.js:88` 用 `attrValue(manifest,'package',null)` 才能取到；`attr()` 的 `ns===null` 分支（`axml.js:154`）就是为此存在。
+2. **The `package` attribute has no namespace**: `apk.js:88` has to use `attrValue(manifest,'package',null)` to get it; the `ns===null` branch of `attr()` (`axml.js:154`) exists for exactly this.
 
-3. **`rawValue` 与 `dataType` 必须都试**：`android:label`、`android:name` 这类经常 `rawValue = 0xffffffff` 而 `dataType = 0x03`，只读 raw 会得到 null。反过来，有些工具链会写 raw 而不写类型，所以顺序不能反。
+3. **Both `rawValue` and `dataType` must be tried**: things like `android:label` and `android:name` often have `rawValue = 0xffffffff` with `dataType = 0x03`, so reading only raw yields null. Conversely, some toolchains write raw without writing the type, so the order cannot be reversed.
 
-4. **`typed` 与 `value` 的区别是刻意的**：`refId` 存在时 `typed = null`（`axml.js:136`），保证 `attrValue()` 不会把「资源 id 数字」当字符串返回。所有上层逻辑（`apk.js:111`、`apk.js:141`）都先看 `refId` 再看 `typed`。
+4. **The difference between `typed` and `value` is deliberate**: when `refId` exists, `typed = null` (`axml.js:136`), which guarantees that `attrValue()` never returns a "resource id number" as if it were a string. All upper-layer logic (`apk.js:111`, `apk.js:141`) checks `refId` first and then `typed`.
 
-5. **`chunkSize < 8` 没有保护**（只有 `<= 0`，`axml.js:85`），一份畸形 AXML 理论上可以原地打转；APK 场景不会出现，但如果将来解析用户上传的任意文件要补。
+5. **There is no protection for `chunkSize < 8`** (only `<= 0`, `axml.js:85`), so a malformed AXML could in theory spin in place; this does not happen in APK scenarios, but it should be added if arbitrary user-uploaded files are ever parsed.
 
-6. **不支持的 chunk 被静默跳过**：CDATA(0x0104) 没有分支，靠 `pos += chunkSize` 掠过（`axml.js:144`）。`RES_XML_RESOURCE_MAP(0x0180)` 也只跳过——所以属性名拿的是字符串池里的名字，而不是 resource map 的 attr id。这对本项目够用（按名字查），但**换语言/换 resources 时属性名可能被混淆成 `a`/`b`**（加固/资源混淆的 APK 会这样，此时只能靠 resource map 的 id 反查）。
+6. **Unsupported chunks are silently skipped**: there is no branch for CDATA(0x0104), which is passed over by `pos += chunkSize` (`axml.js:144`). `RES_XML_RESOURCE_MAP(0x0180)` is also just skipped -- so attribute names are taken from the string pool rather than from the attr ids in the resource map. That is enough for this project (it looks up by name), but **when the language/resources change, attribute names may be obfuscated into `a`/`b`** (this happens with hardened / resource-obfuscated APKs, in which case the only way is to reverse-look-up by the resource map ids).
 
-7. 只解析出 `manifest` 这一棵子树，命名空间 END 之后的兄弟节点不再关心。
+7. Only the `manifest` subtree is parsed out; sibling nodes after the namespace END are no longer of interest.
 
-### 被谁调用
-- `parseAxml`：`src/core/apk.js:9`（require）、`apk.js:86`（清单）、`apk.js:54`（自适应图标 XML 也复用同一个解析器）
-- `attr`：`src/core/apk.js:62`（`attr(node,'drawable')`）
-- `attrValue`：`apk.js:18`、`19`（intent-filter 的 action/category）、`88`、`91`、`92`、`96`、`97`、`124`、`125`
-- `children`：`apk.js:16`、`19`、`95`、`99`、`121`
-- `ANDROID_NS`：**只在 `apk.js:9` 被 import，没有任何使用**（死导入）；真正用到它的是 `attr()` 的默认参数（`axml.js:152`）
-- 测试：`test/run-tests.js:80`（require）、`run-tests.js:120`
-- 无其他模块直接消费（`arsc.js` 自己另写了一份字符串池）
+### Who calls it
+- `parseAxml`: `src/core/apk.js:9` (require), `apk.js:86` (manifest), `apk.js:54` (adaptive icon XML also reuses the same parser)
+- `attr`: `src/core/apk.js:62` (`attr(node,'drawable')`)
+- `attrValue`: `apk.js:18`, `19` (intent-filter action/category), `88`, `91`, `92`, `96`, `97`, `124`, `125`
+- `children`: `apk.js:16`, `19`, `95`, `99`, `121`
+- `ANDROID_NS`: **only imported at `apk.js:9`, never used** (dead import); what actually uses it is the default parameter of `attr()` (`axml.js:152`)
+- Tests: `test/run-tests.js:80` (require), `run-tests.js:120`
+- No other module consumes it directly (`arsc.js` writes its own string pool)
 
-### 测试覆盖
-- `test/run-tests.js:118` 「AXML 根节点是 manifest」——**依赖真实 APK 夹具**（`run-tests.js:86-100` 找 `APKSTART_TEST_APK` / `test/fixtures/sample.apk` / `Documents/*.apk`）；找不到就整段跳过（`run-tests.js:130-132`）。
-- 没有合成 AXML 字节级用例 → 在没夹具的机器（CI）上 `axml.js` 等于零覆盖，`attributeStart` 这类偏移错误不会被发现。
-- `attr` / `attrValue` / `children` / `ANDROID_NS` / `TYPE_REFERENCE` 的导出没有直接单测。
+### Test coverage
+- `test/run-tests.js:118` 「AXML 根节点是 manifest」 ("the AXML root node is manifest") -- **depends on a real APK fixture** (`run-tests.js:86-100` looks for `APKSTART_TEST_APK` / `test/fixtures/sample.apk` / `Documents/*.apk`); if none is found the whole block is skipped (`run-tests.js:130-132`).
+- There is no synthetic AXML byte-level case → on a machine without fixtures (CI) `axml.js` effectively has zero coverage, and offset errors like `attributeStart` would not be caught.
+- The exports `attr` / `attrValue` / `children` / `ANDROID_NS` / `TYPE_REFERENCE` have no direct unit tests.
 
 ---
 
 ## 3. `src/core/arsc.js`
 
-### 职责
-精简版 `resources.arsc` 解析器：把 Manifest 里的 `@0x7f...` 资源引用还原成应用名字符串和图标文件路径。
+### Responsibility
+A slimmed-down `resources.arsc` parser: resolves the `@0x7f...` resource references in the Manifest into the app name string and the icon file path.
 
-### 对外接口
+### Public interface
 ```js
 const { ResTable, TYPE_REFERENCE } = require('./arsc');
 
-new ResTable(buffer /*: Buffer，整份 resources.arsc */)
-  .globalStrings   // string[]：文件级字符串池（value.data 就是这里的下标）
+new ResTable(buffer /*: Buffer, the entire resources.arsc */)
+  .globalStrings   // string[]: file-level string pool (value.data is an index into this)
   .packages        // Array<{ id:number, typeStrings:string[], keyStrings:string[],
                    //         types: Map<number /*typeId*/, Array<{id, config, entries: Map<number, {dataType,data} >}>> }>
   .resolve(ref /*: number, 0xPPTTEEEE*/, prefer /*: 'string'|'file'|'any' = 'any' */, depth = 0)
                    // → string | number | boolean | null
-TYPE_REFERENCE = 0x01   // 导出但项目内没有外部使用者
+TYPE_REFERENCE = 0x01   // exported, but has no external user within the project
 ```
 
-### 内部关键实现
+### Key internals
 
-**三层结构（`arsc.js:9-15`）**
-`ResTable`(0x0002) → `ResTable_package`(0x0200) → `ResTable_type`(0x0201)。`RES_TABLE_TYPE_SPEC_TYPE`(0x0202) 有常量但从不处理。
+**Three-level structure (`arsc.js:9-15`)**
+`ResTable`(0x0002) → `ResTable_package`(0x0200) → `ResTable_type`(0x0201). `RES_TABLE_TYPE_SPEC_TYPE`(0x0202) has a constant but is never processed.
 
-**`readStringPool(buf,start)`（`arsc.js:23-46`）**
-和 `axml.js:26` 是**同一份逻辑的复制粘贴**（UTF-8/UTF-16 双分支、两个 varint 长度）。两处必须同步维护。
+**`readStringPool(buf,start)` (`arsc.js:23-46`)**
+A **copy-paste of the same logic** as `axml.js:26` (UTF-8/UTF-16 dual branches, two varint lengths). The two places must be maintained in sync.
 
-**`_parse()`（`arsc.js:87-106`）**
-- 校验 `RES_TABLE_TYPE`（`89`），`total@+4`，`pkgCount@+8`（读了但只在循环里用 `pos<total` 控制，`pkgCount` 实际未用于计数）。
-- 只把**第一个**字符串池当 `globalStrings`（`99-100` 的 `this.globalStrings.length === 0` 条件），后续包内的池不会被误当全局池。
+**`_parse()` (`arsc.js:87-106`)**
+- Validates `RES_TABLE_TYPE` (`89`), `total@+4`, `pkgCount@+8` (it is read, but the loop is controlled only by `pos<total`; `pkgCount` is not actually used for counting).
+- Only the **first** string pool is taken as `globalStrings` (the `this.globalStrings.length === 0` condition at `99-100`), so pools in later packages are not mistaken for the global pool.
 
-**`_parsePackage(start,size)`（`arsc.js:108-139`）**
-- 字段：`id@+8`、`typeStrings@+268`、`keyStrings@+276`、`headerSize@+2`（`111-113`）——这是 `ResTable_package` 的固定布局（name[128] UTF-16 占 12..268）。
-- 两个字符串池读取包在 `try/catch` 里（`117-120`），失败只是丢掉类型名/键名，**不影响 `resolve`**（这是刻意的容错，不变量见下）。
-- 子 chunk 循环 `while (pos + 8 <= end)`，只处理 `RES_TABLE_TYPE_TYPE`（`125-137`），按 `typeId` 聚成 `Map<number, chunk[]>`（同 typeId 的多个 config 各占一项）。
+**`_parsePackage(start,size)` (`arsc.js:108-139`)**
+- Fields: `id@+8`, `typeStrings@+268`, `keyStrings@+276`, `headerSize@+2` (`111-113`) -- this is the fixed layout of `ResTable_package` (name[128] UTF-16 occupies 12..268).
+- The two string pool reads are wrapped in `try/catch` (`117-120`); a failure only loses the type names/key names and **does not affect `resolve`** (this is deliberate fault tolerance; see the invariants below).
+- The child chunk loop `while (pos + 8 <= end)` handles only `RES_TABLE_TYPE_TYPE` (`125-137`), grouping by `typeId` into a `Map<number, chunk[]>` (multiple configs of the same typeId each take one item).
 
-**`_parseType(start)`（`arsc.js:141-179`）**
-- 头：`headerSize@+2`、`id@+8`（u8）、`flags@+9`（u8）、`entryCount@+12`（u32）、`entriesStart@+16`（u32）、`config@+20`。
-- 偏移表从 `start + headerSize` 开始，条目数据从 `start + entriesStart` 开始（`151-152`）。
-- 三种编码：
-  - `FLAG_SPARSE(0x01)`：每项 4 字节 `{idx:u16, offset:u16}`，**offset 单位是 4 字节**（`157-158` 的 `*4`）
-  - `FLAG_OFFSET16(0x02)`：`offset:u16`，`0xffff` 表示空，**同样 `*4`**（`165-167`）
-  - 普通：`offset:u32`，`0xffffffff` 表示空（`172-173`）
-- 三个 `*4` 是 Android 的 compact entry 编码，删掉就全部错位。
+**`_parseType(start)` (`arsc.js:141-179`)**
+- Header: `headerSize@+2`, `id@+8` (u8), `flags@+9` (u8), `entryCount@+12` (u32), `entriesStart@+16` (u32), `config@+20`.
+- The offset table starts at `start + headerSize`, the entry data starts at `start + entriesStart` (`151-152`).
+- Three encodings:
+  - `FLAG_SPARSE(0x01)`: each item is 4 bytes `{idx:u16, offset:u16}`, **offset is in units of 4 bytes** (the `*4` at `157-158`)
+  - `FLAG_OFFSET16(0x02)`: `offset:u16`, `0xffff` means empty, **also `*4`** (`165-167`)
+  - Normal: `offset:u32`, `0xffffffff` means empty (`172-173`)
+- The three `*4`s are Android's compact entry encoding; delete them and everything is misaligned.
 
-**`_readValue(at)`（`arsc.js:181-192`）**
-- `ResTable_entry`：`size@0`（u16）、`flags@2`（u16）；`flags & 0x0001` = `FLAG_COMPLEX`（bag/map，样式、数组、attr 都在这里）→ **直接返回 null**（`186`）。
-- `valueAt = at + entrySize`（`187`，entrySize 可以是 8 或 16），`Res_value` 的 `dataType@+3`、`data@+4`（`189-190`）。
-- 没有校验 `Res_value.size`（约定为 8），也没有做 `at+8` 之外的边界检查（只有 `183` 一处）。
+**`_readValue(at)` (`arsc.js:181-192`)**
+- `ResTable_entry`: `size@0` (u16), `flags@2` (u16); `flags & 0x0001` = `FLAG_COMPLEX` (bag/map: styles, arrays and attrs all live here) → **returns null immediately** (`186`).
+- `valueAt = at + entrySize` (`187`, entrySize can be 8 or 16), `Res_value`'s `dataType@+3`, `data@+4` (`189-190`).
+- `Res_value.size` is not validated (by convention it is 8), and there is no bounds check beyond `at+8` (only the one at `183`).
 
 **`parseConfig` / `score`**
-- `ResTable_config` 布局：`size@0`、`imsi@4`、`locale(language@8,country@10)`、`screenType(orientation@12,touchscreen@13,**density@14**)`、`input@16`、`screenSize@20`、`version(**sdkVersion@24**)`、`screenConfig(screenLayout@28,**uiMode@29**)`（`48-59`）。
-- `isDefault = !language && !country && density===0 && !sdkVersion`（`60`）——**没有把 `uiMode` 算进去**，所以只带 `uiMode` 的 config 会被当成 default。
-- 打分（`65-77`）：
-  - `prefer='file'`：`s += density`（高密度优先），`anydpi(0xfffe)` 额外 `-500`（怕拿到 xml 自适应图标，注释 `69`）
-  - 其它：无密度优先，`language` −40、`sdkVersion/1000`、`uiMode` −20（即偏好「无语言、低 sdk、无 uiMode」的默认配置）
+- `ResTable_config` layout: `size@0`, `imsi@4`, `locale(language@8,country@10)`, `screenType(orientation@12,touchscreen@13,**density@14**)`, `input@16`, `screenSize@20`, `version(**sdkVersion@24**)`, `screenConfig(screenLayout@28,**uiMode@29**)` (`48-59`).
+- `isDefault = !language && !country && density===0 && !sdkVersion` (`60`) -- **`uiMode` is not counted**, so a config carrying only `uiMode` is treated as default.
+- Scoring (`65-77`):
+  - `prefer='file'`: `s += density` (higher density first), `anydpi(0xfffe)` gets an extra `-500` (for fear of picking up an xml adaptive icon, comment at `69`)
+  - Otherwise: no density preference, `language` −40, `sdkVersion/1000`, `uiMode` −20 (i.e. it prefers the default config with "no language, low sdk, no uiMode")
 
-**`resolve(ref,prefer,depth)`（`arsc.js:200-230`）**
-- `depth > 6` 或 `ref` 为 0 直接 null（防循环引用，`201`）。
-- 拆包名 `pkgId = ref>>>24`、`typeId = (ref>>>16)&0xff`、`entryIdx = ref&0xffff`（`202-204`）。
-- **包找不到时退化到 `packages[0]`**（`206`）——多包 APK（共享库 0x02/0x03）可能查错包。
-- 在同 typeId 的所有 config 里挑 `score` 最高的（`211-217`）。
-- `TYPE_STRING` → `globalStrings[data]`（`220-222`，undefined 返回 null）；`TYPE_REFERENCE` → 递归（`224-226`）；boolean/dec/hex 直接返回（`227-228`）；其它 null（如 `TYPE_DIMENSION`、颜色，这里不解析）。
+**`resolve(ref,prefer,depth)` (`arsc.js:200-230`)**
+- `depth > 6` or `ref` being 0 returns null immediately (prevents circular references, `201`).
+- Splits out `pkgId = ref>>>24`, `typeId = (ref>>>16)&0xff`, `entryIdx = ref&0xffff` (`202-204`).
+- **When the package is not found it degrades to `packages[0]`** (`206`) -- a multi-package APK (shared libraries 0x02/0x03) may look up the wrong package.
+- Among all configs of the same typeId, picks the one with the highest `score` (`211-217`).
+- `TYPE_STRING` → `globalStrings[data]` (`220-222`, returns null if undefined); `TYPE_REFERENCE` → recurse (`224-226`); boolean/dec/hex are returned directly (`227-228`); anything else is null (e.g. `TYPE_DIMENSION` and colors, which are not parsed here).
 
-### 坑点与不变量
+### Pitfalls and invariants
 
-1. **`globalStrings` 必须是文件级池**：`value.data` 是全局池下标；包内的 `typeStrings/keyStrings` 只用于调试展示。所以 `_parsePackage` 里那个 `try/catch` 吞掉错误是安全的——`resolve` 不依赖它。**改代码时不要把 `resolve` 改成用 `keyStrings`。**
-2. **`score()` 里的常量都是经验值**：`anydpi` 罚 500、`language` 罚 40。目的是「中文应用优先拿默认资源、图标优先拿最高密度」；但代价是**应用名可能拿到英文**（`values/` 是默认，`values-zh/` 被扣分）。当前只寻求「能显示」，不做系统语言匹配。
-3. **`FLAG_COMPLEX` 的资源一律拿不到**：`android:icon` 若指向 `<bitmap>`/`<shape>` 这类 bag 资源会返回 null，然后落到 `apk.js` 的启发式兜底。
-4. **稀疏/16 位偏移的 `*4` 不能省**（`158`、`167`）。
-5. **`pkgCount` 读了不用**（`92`）：顶层 chunk 遍历靠 `pos<total`，如果文件里混入非包 chunk 也不会错，但 `pkgCount` 是个 dead variable。
-6. 没有 `ResTable_typeSpec`、没有 overlayable/staged alias、没有 locale 匹配、没有 `0x00` 动态包。
-7. `TYPE_REFERENCE` 常量导出但无人使用（`arsc.js:233`），属于 API 噪音。
+1. **`globalStrings` must be the file-level pool**: `value.data` is an index into the global pool; the in-package `typeStrings/keyStrings` are only for debug display. So the `try/catch` in `_parsePackage` that swallows errors is safe -- `resolve` does not depend on it. **When changing the code, do not change `resolve` to use `keyStrings`.**
+2. **The constants in `score()` are all empirical values**: `anydpi` penalized 500, `language` penalized 40. The goal is "Chinese apps get the default resources first, icons get the highest density first"; but the cost is that **the app name may come out in English** (`values/` is the default, `values-zh/` is docked points). Currently it only aims for "can be displayed" and does no system language matching.
+3. **`FLAG_COMPLEX` resources are never retrievable**: if `android:icon` points to a bag resource such as `<bitmap>`/`<shape>`, it returns null and then falls through to the heuristic fallback in `apk.js`.
+4. **The `*4` for sparse/16-bit offsets cannot be omitted** (`158`, `167`).
+5. **`pkgCount` is read but not used** (`92`): top-level chunk traversal relies on `pos<total`, so it would not go wrong even if non-package chunks were mixed into the file, but `pkgCount` is a dead variable.
+6. There is no `ResTable_typeSpec`, no overlayable/staged alias, no locale matching, and no `0x00` dynamic package.
+7. The `TYPE_REFERENCE` constant is exported but used by no one (`arsc.js:233`); it is API noise.
 
-### 被谁调用
-- `ResTable`：`src/core/apk.js:10`（require）、`apk.js:104`（`try/catch` 内构造，失败降级为 `res=null`）
-- `resolve`：`apk.js:65`（自适应图标 `drawable`）、`apk.js:111`（`label`，`'string'`）、`apk.js:141`（`icon`/`roundIcon`，`'file'`）、`arsc.js:225`（自身递归）
-- 测试：`test/run-tests.js:81`（require）、`run-tests.js:126`
-- `TYPE_REFERENCE`：全项目无消费者
+### Who calls it
+- `ResTable`: `src/core/apk.js:10` (require), `apk.js:104` (constructed inside `try/catch`; on failure degrades to `res=null`)
+- `resolve`: `apk.js:65` (adaptive icon `drawable`), `apk.js:111` (`label`, `'string'`), `apk.js:141` (`icon`/`roundIcon`, `'file'`), `arsc.js:225` (self-recursion)
+- Tests: `test/run-tests.js:81` (require), `run-tests.js:126`
+- `TYPE_REFERENCE`: no consumer anywhere in the project
 
-### 测试覆盖
-- `test/run-tests.js:123` 「resources.arsc 可解析」——只断言 `res.packages.length > 0`，同样依赖真实 APK 夹具，无夹具则跳过。
-- 没有 `resolve()` 的用例（没有一条断言「某个 ref 能解析出预期字符串/路径」），也没有 FLAG_SPARSE / FLAG_OFFSET16 / FLAG_COMPLEX 的用例。
-- 结论：**这条链里 `arsc.js` 的测试是最薄的**，逻辑却最难（三种 entry 编码 + config 打分）。
+### Test coverage
+- `test/run-tests.js:123` 「resources.arsc 可解析」 ("resources.arsc can be parsed") -- only asserts `res.packages.length > 0`, likewise depends on a real APK fixture, and is skipped without one.
+- There are no `resolve()` cases (not a single assertion that "some ref resolves to the expected string/path"), nor any FLAG_SPARSE / FLAG_OFFSET16 / FLAG_COMPLEX cases.
+- Conclusion: **within this chain `arsc.js` has the thinnest tests**, yet the hardest logic (three entry encodings + config scoring).
 
 ---
 
 ## 4. `src/core/png.js`
 
-### 职责
-零依赖 PNG **编码**器 + 程序化绘制 ApkStart 品牌图标（避免往仓库塞二进制素材，也方便换主题色）。
+### Responsibility
+A zero-dependency PNG **encoder** + procedural drawing of the ApkStart brand icon (avoids stuffing binary assets into the repository, and makes it easy to change the theme color).
 
-> 注意方向：只有编码（RGBA → PNG），**没有解码**。解 WebP/PNG 全靠 Electron 的 `nativeImage` / Chromium（见第 6 节）。
+> Note the direction: there is only encoding (RGBA → PNG), **no decoding**. Decoding WebP/PNG relies entirely on Electron's `nativeImage` / Chromium (see section 6).
 
-### 对外接口
+### Public interface
 ```js
 const { encodePng, drawAppIcon } = require('./png');
 
-encodePng(width, height, rgba /*: Uint8Array，长度必须 = w*h*4，RGBA 顺序 */)  // → Buffer(PNG)
-drawAppIcon(size = 256)  // → Buffer(PNG)，size×size
+encodePng(width, height, rgba /*: Uint8Array, length must = w*h*4, RGBA order */)  // → Buffer(PNG)
+drawAppIcon(size = 256)  // → Buffer(PNG), size×size
 ```
 
-### 内部关键实现
-- **CRC32**（`png.js:8-22`）：标准反射多项式 `0xedb88320`，查表 256 项，`Int32Array` 存；`crc32()` 返回 `>>> 0` 的无符号值。
-- **chunk()**（`png.js:24-31`）：`[len BE][type ascii][data][crc BE]`，CRC 覆盖 type+data。
-- **`encodePng`**（`png.js:34-55`）：
-  - IHDR 13 字节：`width/height` BE、bitDepth=8、colorType=6（RGBA）、compression/filter/interlace 全 0（`png.js:36-40`）
-  - 原始数据 `raw = (width*4+1)*height`，每行首字节写 filter 0（None），其余用 `Buffer.from(rgba.buffer, byteOffset + y*stride, stride)` 拷贝（`png.js:43-48`）——**要求 `rgba` 的 `byteOffset` 是有效偏移**，传 `Uint8ClampedArray` 视图也可以
-  - 只有一个 IDAT，`zlib.deflateSync(raw, {level:9})`（`png.js:52`），`level:9` 对 256×256 约几十毫秒
-- **`drawAppIcon`**（`png.js:80-130`）：
-  - 4× 超采样：`SS=4`、`S=size*4`；`acc = Float32Array(size*size*4)` 累积颜色（`png.js:83`）
-  - 形状：圆角矩形 `pad = 6%`、半径 `24%`（`85-86`），用 `roundRectAlpha()`（`59-65`，「把点夹到内矩形、算到最近圆心距离」）判定；三角形 `pointInTriangle()`（`67-74`，三次叉积同号判内）
-  - 配色：对角渐变 `t = (x/S)*0.6 + (y/S)*0.4` → `r 20..34 / g 26..44 / b 33..57`；三角纯色 `#3ddc84` = (61,220,132)（`105-111`）
-  - 采样只累计盒内样本（`102` 的 `if (!inBox) continue;`），盒外 alpha 保持 0；最后统一除以 `n = SS*SS = 16`（`122-127`）→ 边缘得到 0..255 的覆盖率，即抗锯齿
-- **性能边界**：`size=256` → `S=1024`，1,048,576 次迭代，每次 1~2 次几何判定；单次调用约 5–15ms 量级。`size=512` 是 4M 次迭代（约 4 倍）。`main.js:175` 在启动时算一次 `ICON_PNG` 并缓存，所以不是热路径。
+### Key internals
+- **CRC32** (`png.js:8-22`): standard reflected polynomial `0xedb88320`, 256-entry lookup table stored in an `Int32Array`; `crc32()` returns the unsigned value of `>>> 0`.
+- **chunk()** (`png.js:24-31`): `[len BE][type ascii][data][crc BE]`, with the CRC covering type+data.
+- **`encodePng`** (`png.js:34-55`):
+  - IHDR is 13 bytes: `width/height` BE, bitDepth=8, colorType=6 (RGBA), compression/filter/interlace all 0 (`png.js:36-40`)
+  - Raw data `raw = (width*4+1)*height`; the first byte of each row is filter 0 (None), and the rest is copied with `Buffer.from(rgba.buffer, byteOffset + y*stride, stride)` (`png.js:43-48`) -- **requires the `byteOffset` of `rgba` to be a valid offset**; passing a `Uint8ClampedArray` view also works
+  - Only one IDAT, `zlib.deflateSync(raw, {level:9})` (`png.js:52`); `level:9` takes about a few tens of milliseconds for 256×256
+- **`drawAppIcon`** (`png.js:80-130`):
+  - 4× supersampling: `SS=4`, `S=size*4`; `acc = Float32Array(size*size*4)` accumulates colors (`png.js:83`)
+  - Shapes: rounded rectangle with `pad = 6%` and radius `24%` (`85-86`), tested with `roundRectAlpha()` (`59-65`, "clamp the point into the inner rectangle and compute the distance to the nearest circle center"); triangle with `pointInTriangle()` (`67-74`, inside if the three cross products have the same sign)
+  - Colors: diagonal gradient `t = (x/S)*0.6 + (y/S)*0.4` → `r 20..34 / g 26..44 / b 33..57`; the triangle is solid `#3ddc84` = (61,220,132) (`105-111`)
+  - Sampling only accumulates samples inside the box (the `if (!inBox) continue;` at `102`), so alpha stays 0 outside the box; at the end everything is divided by `n = SS*SS = 16` (`122-127`) → the edges get a coverage of 0..255, i.e. anti-aliasing
+- **Performance bounds**: `size=256` → `S=1024`, 1,048,576 iterations, each doing 1~2 geometry tests; a single call is on the order of 5–15ms. `size=512` is 4M iterations (about 4×). `main.js:175` computes `ICON_PNG` once at startup and caches it, so this is not a hot path.
 
-### 坑点与不变量
-1. **`acc` 必须是 `Float32Array`**：16 个样本累加，`Uint8Array` 会溢出/截断成 255，出现色块。改成 Uint16 也可以，但除法那行要同步。
-2. `encodePng` 假定 `rgba.length >= w*h*4`，**没有长度校验**；短的会 `copy` 抛 RangeError，长的被忽略。
-3. 只支持 RGBA8 / filter 0 / 单个 IDAT —— 这是「够用就好」的编码器，想加 filter 优化（Paeth）要重写 `raw` 填充循环。
-4. `drawAppIcon` 的坐标全部相对 `S`（超采样空间），改 `SS` 不影响构图；改 `size` 只影响清晰度/耗时。
-5. 这是「品牌占位图标」的来源，也是 `iconToIco` 第三级兜底的输入（`shortcut.js:128-129`），所以在**任何图标抽取失败**的场景，用户桌面上看到的都是这个绿色三角。
+### Pitfalls and invariants
+1. **`acc` must be a `Float32Array`**: 16 samples are accumulated; a `Uint8Array` would overflow/truncate to 255 and produce color blocks. Changing to Uint16 would also work, but the division line must be updated to match.
+2. `encodePng` assumes `rgba.length >= w*h*4` and **has no length check**; a short one makes `copy` throw RangeError, and the excess of a long one is ignored.
+3. Only RGBA8 / filter 0 / a single IDAT are supported -- this is a "good enough" encoder; adding filter optimization (Paeth) means rewriting the `raw` fill loop.
+4. All coordinates in `drawAppIcon` are relative to `S` (supersampled space); changing `SS` does not affect the composition; changing `size` only affects sharpness/time taken.
+5. This is the source of the "brand placeholder icon" and also the input of the third-level fallback of `iconToIco` (`shortcut.js:128-129`), so in **any scenario where icon extraction fails**, what the user sees on the desktop is this green triangle.
 
-### 被谁调用
-- `drawAppIcon`：`src/main.js:15`（require）、`main.js:28`（`loadBrandIcon()` 的兜底，`LOGO_FILE` 不存在时用）
-- `src/core/shortcut.js:128`（require）、`129`（占位 ICO）
-- `encodePng`：仅 `png.js:129`（`drawAppIcon` 内部）+ 测试
-- 测试：`test/run-tests.js:63`（require）、`66`、`73`；`test/auto-test.js:496`、`497`；`test/electron-integration.js:22`、`27`
+### Who calls it
+- `drawAppIcon`: `src/main.js:15` (require), `main.js:28` (fallback of `loadBrandIcon()`, used when `LOGO_FILE` does not exist)
+- `src/core/shortcut.js:128` (require), `129` (placeholder ICO)
+- `encodePng`: only `png.js:129` (inside `drawAppIcon`) + tests
+- Tests: `test/run-tests.js:63` (require), `66`, `73`; `test/auto-test.js:496`, `497`; `test/electron-integration.js:22`, `27`
 
-### 测试覆盖
-- `test/run-tests.js:64` 「PNG 编码器输出合法签名与 IHDR」——查签名 `0x89 0x50`、`IHDR`、长度 > 50，**不校验 CRC、不校验像素**。
-- `test/run-tests.js:71` 「应用图标可按任意尺寸绘制」——16/32/64/256 输出宽度等于入参。
-- `test/auto-test.js:494` 间接用 `drawAppIcon(64)` 当 PNG-in-ICO 的素材。
-- 缺口：`drawAppIcon` 的**像素正确性**没有任何断言（只测尺寸）；`encodePng` 的尺寸/长度异常入参没测。
+### Test coverage
+- `test/run-tests.js:64` 「PNG 编码器输出合法签名与 IHDR」 ("the PNG encoder outputs a valid signature and IHDR") -- checks the signature `0x89 0x50`, `IHDR`, and length > 50; **does not check CRC or pixels**.
+- `test/run-tests.js:71` 「应用图标可按任意尺寸绘制」 ("the app icon can be drawn at any size") -- for 16/32/64/256 the output width equals the argument.
+- `test/auto-test.js:494` indirectly uses `drawAppIcon(64)` as material for PNG-in-ICO.
+- Gaps: there is no assertion at all on the **pixel correctness** of `drawAppIcon` (only the size is tested); abnormal size/length arguments to `encodePng` are not tested.
 
 ---
 
-## 5. `src/core/apk.js`（总入口）
+## 5. `src/core/apk.js` (main entry point)
 
-### 职责
-离线提取 APK 元信息：包名 / 版本 / 应用名 / 启动 Activity / 图标 / ABI。不依赖 aapt、adb、网络。
+### Responsibility
+Extracts APK metadata offline: package name / version / app name / launch Activity / icon / ABI. Does not depend on aapt, adb or the network.
 
-### 对外接口
+### Public interface
 ```js
 const { parseApk, quickCheck } = require('./apk');
 
 parseApk(filePath /*: string */) → {
   ok: true,
-  filePath,          // 原样返回
-  sizeBytes,         // fs.statSync 的 size
-  package: string,   // 必须有，否则 throw
-  label: string,     // 已折叠空白 + trim + 截断 60 字符
-  versionName: string,   // 缺省 '1.0'
-  versionCode: number,   // 非 number 时为 0
-  minSdk: number,        // 缺省 0
-  targetSdk: number,     // 缺省 0
+  filePath,          // returned as is
+  sizeBytes,         // size from fs.statSync
+  package: string,   // must be present, otherwise throws
+  label: string,     // whitespace collapsed + trimmed + truncated to 60 characters
+  versionName: string,   // default '1.0'
+  versionCode: number,   // 0 when not a number
+  minSdk: number,        // default 0
+  targetSdk: number,     // default 0
   launchActivity: string|null,
-  abis: string[],        // ['arm64-v8a', ...]，无 lib/ 时 []
-  iconPng: Buffer|null,  // 图标原始字节（PNG 或 WebP！字段名有误导）
-  iconFile: string|null, // APK 内路径，如 'res/mipmap-xxxhdpi-v4/ic_launcher.png'
-}   // 失败一律 throw（不返回 ok:false）
+  abis: string[],        // ['arm64-v8a', ...], [] when there is no lib/
+  iconPng: Buffer|null,  // raw icon bytes (PNG or WebP! the field name is misleading)
+  iconFile: string|null, // path inside the APK, e.g. 'res/mipmap-xxxhdpi-v4/ic_launcher.png'
+}   // any failure always throws (never returns ok:false)
 
-quickCheck(filePath /*: string */) → boolean   // 只读前 4 字节判 'PK'，任何异常返回 false
+quickCheck(filePath /*: string */) → boolean   // reads only the first 4 bytes to check for 'PK'; returns false on any exception
 ```
 
-### 内部关键实现（`parseApk`，`apk.js:75-175`）
+### Key internals (`parseApk`, `apk.js:75-175`)
 
-1. `fs.statSync` → `size < 1024` 抛「文件过小」（`76-77`）。
-2. `const buf = fs.readFileSync(filePath)`（`78`）→ **整包进内存**，这是全链最重的一步。
-3. `new ZipArchive(buf)`（`79`）。
-4. 必须有 `AndroidManifest.xml`，否则提示「可能是 .apks/.xapk 拆分包」（`81-83`）。
-5. `zip.read` + `parseAxml`（`85-86`）。
-6. `package`：**先按无命名空间查**（`88`，`attrValue(manifest,'package',null)`），再退回默认命名空间（兜底写法）。
-7. `versionName` 缺省 `'1.0'`，`versionCode` 只接受 number（`91-93`）。
-8. `uses-sdk` 的 `minSdkVersion` / `targetSdkVersion` 用 `| 0` 归一（`95-97`）——`null | 0 === 0`。
-9. `application` 节点取第一个，兜底一个空对象（`99`）。
-10. 资源表：有 `resources.arsc` 才构造 `ResTable`，**整体 try/catch**（`103-105`）→ arsc 坏掉时 `res=null`，后续所有 `refId` 解析失败并自动落到默认值。
-11. 应用名（`108-117`）：`attr(app,'label')` → `res.resolve(refId,'string')` → 否则 `typed` 是 string 就用 → 否则**包名最后一段首字母大写**。
-12. 启动 Activity（`120-134`）：
-    - 候选 = `activity` + `activity-alias`（`121`）
-    - `isLauncherActivity`（`15-25`）：**同一个 `intent-filter` 内**必须同时包含 `android.intent.action.MAIN` 和 `android.intent.category.LAUNCHER`（不是跨 filter 组合）
-    - 名字补全：`.` 开头 → `package + n`；不含 `.` → `package.n`；否则原样（`127-129`）
-    - `activity-alias` 且带 `targetActivity` 时**覆盖**为 target（`130-132`，判断用的是节点名 `launcher.name === 'activity-alias'`）
-13. 图标（`137-152`）：`icon` 优先、`roundIcon` 兜底（`138`）→ `res.resolve(refId,'file')` 或 `typed` 字符串 → `zip.has(file)` 校验 → `.xml` 走 `iconFromAdaptiveXml`，否则直接 `zip.read(file)` → 最后 `!icon` 时 `pickIconFromZip`。
-14. ABI（`155-158`）：`lib/` 前缀条目取第 2 段去重。
-15. 返回对象（`160-174`）。
+1. `fs.statSync` → `size < 1024` throws 「文件过小」 ("file too small") (`76-77`).
+2. `const buf = fs.readFileSync(filePath)` (`78`) → **the whole package goes into memory**; this is the heaviest step of the whole chain.
+3. `new ZipArchive(buf)` (`79`).
+4. There must be an `AndroidManifest.xml`, otherwise it reports 「可能是 .apks/.xapk 拆分包」 ("may be an .apks/.xapk split package") (`81-83`).
+5. `zip.read` + `parseAxml` (`85-86`).
+6. `package`: **looked up with no namespace first** (`88`, `attrValue(manifest,'package',null)`), then falls back to the default namespace (a fallback way of writing it).
+7. `versionName` defaults to `'1.0'`; `versionCode` accepts only a number (`91-93`).
+8. `minSdkVersion` / `targetSdkVersion` of `uses-sdk` are normalized with `| 0` (`95-97`) -- `null | 0 === 0`.
+9. The first `application` node is taken, with an empty object as fallback (`99`).
+10. Resource table: `ResTable` is constructed only if `resources.arsc` exists, with **the whole thing in try/catch** (`103-105`) → when arsc is broken, `res=null`, and all later `refId` resolutions fail and automatically fall back to the defaults.
+11. App name (`108-117`): `attr(app,'label')` → `res.resolve(refId,'string')` → otherwise use `typed` if it is a string → otherwise **the last segment of the package name with its first letter capitalized**.
+12. Launch Activity (`120-134`):
+    - Candidates = `activity` + `activity-alias` (`121`)
+    - `isLauncherActivity` (`15-25`): **within the same `intent-filter`** it must contain both `android.intent.action.MAIN` and `android.intent.category.LAUNCHER` (not combined across filters)
+    - Name completion: starts with `.` → `package + n`; contains no `.` → `package.n`; otherwise as is (`127-129`)
+    - When it is an `activity-alias` with `targetActivity`, it is **overridden** with the target (`130-132`; the check uses the node name `launcher.name === 'activity-alias'`)
+13. Icon (`137-152`): `icon` first, `roundIcon` as fallback (`138`) → `res.resolve(refId,'file')` or the `typed` string → `zip.has(file)` check → `.xml` goes to `iconFromAdaptiveXml`, otherwise `zip.read(file)` directly → finally, if `!icon`, `pickIconFromZip`.
+14. ABI (`155-158`): take the 2nd segment of entries with the `lib/` prefix and deduplicate.
+15. Return the object (`160-174`).
 
-**`iconFromAdaptiveXml(zip, xmlBuffer, res)`（`apk.js:51-73`）**
-- 解析自适应图标 XML，按 `['foreground','background','monochrome']` 顺序找**直接子节点**（`58-60`），也接受根节点本身就是其中之一（`60` 的后半段）
-- 取 `android:drawable`：`refId` → `res.resolve(...,'file')`，否则 `typed` 字符串（`62-66`）
-- **只接受 `.png`/`.webp`**（`67`）且必须 `zip.has(file)`（`68`），`data.length > 100` 才返回（`70`）
-- 不会递归进 `<inset>`、`<layer-list>`、`<bitmap>`；XML 自身解析失败返回 null（`53-57`）
+**`iconFromAdaptiveXml(zip, xmlBuffer, res)` (`apk.js:51-73`)**
+- Parses the adaptive icon XML and searches the **direct child nodes** in the order `['foreground','background','monochrome']` (`58-60`), also accepting the case where the root node itself is one of them (the second half of `60`)
+- Takes `android:drawable`: `refId` → `res.resolve(...,'file')`, otherwise the `typed` string (`62-66`)
+- **Accepts only `.png`/`.webp`** (`67`), requires `zip.has(file)` (`68`), and returns only if `data.length > 100` (`70`)
+- Does not recurse into `<inset>`, `<layer-list>` or `<bitmap>`; returns null if parsing the XML itself fails (`53-57`)
 
-**`pickIconFromZip(zip)`（`apk.js:27-48`，启发式兜底）**
-- 候选：`/^res\/.*\.(png|webp)$/i`（`29`）
-- 评分 = `entries.get(n).uncompSize` **未压缩字节数**（不是像素尺寸），再乘名字权重：
-  - `ic_launcher|app_icon|ic_app` ×6（`33`）
-  - `_round|_foreground|_background` ×0.4（`34`）
-  - `xxxhdpi` ×1.6 / `xxhdpi` ×1.4 / `xhdpi` ×1.2（`35-37`）
-- 降序排序后只试前 30 个（`41`），`data.length > 100` 才接受（`44`），否则 null。
+**`pickIconFromZip(zip)` (`apk.js:27-48`, heuristic fallback)**
+- Candidates: `/^res\/.*\.(png|webp)$/i` (`29`)
+- Score = `entries.get(n).uncompSize`, the **uncompressed byte count** (not pixel dimensions), multiplied by name weights:
+  - `ic_launcher|app_icon|ic_app` ×6 (`33`)
+  - `_round|_foreground|_background` ×0.4 (`34`)
+  - `xxxhdpi` ×1.6 / `xxhdpi` ×1.4 / `xhdpi` ×1.2 (`35-37`)
+- After sorting in descending order only the first 30 are tried (`41`); accepted only if `data.length > 100` (`44`), otherwise null.
 
-### 坑点与不变量
-1. **整包 `readFileSync`（`apk.js:78`）**：解析一个 500MB 的 APK 会让进程多占 500MB 常驻内存；`>2GB` 直接 `ERR_FS_FILE_TOO_LARGE`。`.apks`/`.xapk` 走 `installer.parseBundle` 时更糟（外层 ZIP 也整包读，再把每个 split 写盘、再各自 `parseApk`）。
-2. **`iconPng` 字段名骗人**：`apk.js:172` 返回的是**原始图标字节**，可能是 WebP（`res/mipmap-*/ic_launcher.webp`）。所以 `shortcut.iconToIco` 必须做三级兜底，`installer.js:208-209` 把它当 `.png` 存盘也是「文件名 .png、内容可能 WebP」——Chromium/nativeImage 读时按魔数识别，能显示，但用外部工具打开会不一致。
-3. **`launchActivity` 只是「APK 里声明的」**：`installer.js:227-234` 明确注释「APK 里解析到的主 Activity 经常不是真正的 LAUNCHER 入口」，安装后会再用 `client.resolveLauncher(pkg)` 覆盖。**不要在这里加启动逻辑。**
-4. **`activity-alias` 的 target 处理**：`130-132` 用的是 `launcher.name`（标签名），如果同一个 activity 既有 alias 又有真实声明，两次都命中时取先找到的那个；顺序是 `activity` 在前、`activity-alias` 在后（`121`）。
-5. **`pickIconFromZip` 的 `apk.js:38`** 是遗留死代码：`if (/\//.test(n.split('/')[1] || '')) { /* noop */ }`，没有任何作用，删掉安全。
-6. **评分用 `uncompSize`**：一个「高压缩比、像素极大」的图（纯色启动图）可能因为压缩后小反而排后；纯色图标也可能排在照片前面。这是启发式的天然缺陷。
-7. **`label` 兜底**：`a.b.c` → `C`，所以包名 `com.example.game` 会显示成 `Game`。中文应用在 arsc 解析失败时会退化成英文段，属于可接受降级。
-8. **`res` 为 null 时不会抛错**，`label`/`icon` 都退回默认——这条容错路径让「ARSC 解析器坏了」表现为「图标变丑、名字变英文」，而不是报错。排查时要先看 `iconFile` 是不是兜底挑出来的。
-9. `quickCheck`（`178-188`）**在 `src/` 里没有任何调用者**（只有测试用），是死代码；`apk:parse` IPC 通道（`main.js:756`）也只被 `preload.js:10` 暴露，`src/ui/app.js` 没有消费（UI 实际走 `installApk`，`ui/app.js:484`）。
+### Pitfalls and invariants
+1. **Whole-package `readFileSync` (`apk.js:78`)**: parsing a 500MB APK makes the process hold an extra 500MB of resident memory; `>2GB` fails immediately with `ERR_FS_FILE_TOO_LARGE`. It is even worse when `.apks`/`.xapk` go through `installer.parseBundle` (the outer ZIP is also read whole, then each split is written to disk and each is `parseApk`ed).
+2. **The `iconPng` field name lies**: `apk.js:172` returns the **raw icon bytes**, which may be WebP (`res/mipmap-*/ic_launcher.webp`). That is why `shortcut.iconToIco` must have a three-level fallback, and `installer.js:208-209` saving it to disk as `.png` also means "filename .png, content possibly WebP" -- Chromium/nativeImage identify it by magic number when reading, so it displays, but opening it with external tools will be inconsistent.
+3. **`launchActivity` is only "what the APK declares"**: `installer.js:227-234` has an explicit comment that "the main Activity parsed from the APK is often not the real LAUNCHER entry", and after installation it is overridden with `client.resolveLauncher(pkg)`. **Do not add launch logic here.**
+4. **Target handling for `activity-alias`**: `130-132` use `launcher.name` (the tag name); if the same activity has both an alias and a real declaration and both match, the one found first is taken; the order is `activity` first, `activity-alias` after (`121`).
+5. **`apk.js:38` in `pickIconFromZip`** is leftover dead code: `if (/\//.test(n.split('/')[1] || '')) { /* noop */ }`, which has no effect and is safe to delete.
+6. **Scoring uses `uncompSize`**: an image with a "high compression ratio and huge pixel dimensions" (a solid-color splash image) may rank lower because it is small; a solid-color icon may also rank behind a photo. This is an inherent flaw of the heuristic.
+7. **`label` fallback**: `a.b.c` → `C`, so the package name `com.example.game` displays as `Game`. A Chinese app degrades to an English segment when arsc parsing fails; this is an acceptable degradation.
+8. **A null `res` does not throw**; `label`/`icon` both fall back to the defaults -- this fault-tolerant path makes "the ARSC parser is broken" show up as "the icon gets ugly, the name turns English" rather than as an error. When troubleshooting, first check whether `iconFile` was picked by the fallback.
+9. `quickCheck` (`178-188`) has **no caller in `src/`** (only tests use it); it is dead code. The `apk:parse` IPC channel (`main.js:756`) is likewise only exposed by `preload.js:10`, and `src/ui/app.js` does not consume it (the UI actually goes through `installApk`, `ui/app.js:484`).
 
-### 被谁调用
-- `parseApk`：
-  - `src/main.js:14`（require）、`main.js:756`（IPC `apk:parse`）
-  - `src/preload.js:10`（`window.apkstart.parseApk`）
-  - `src/core/installer.js:11`（require）、`installer.js:40`（拆分包里找 base）、`installer.js:149`（安装主路径）
-  - `scripts/selftest.js:18`、`142`
-  - 测试：`test/run-tests.js:82`、`106`；`test/electron-integration.js:24`、`55`
-- `quickCheck`：**只在 `test/run-tests.js:103-104` 使用**
-- 间接（`installer.install`）：`src/main.js:758`（IPC `apk:install`）← `src/ui/app.js:484`
+### Who calls it
+- `parseApk`:
+  - `src/main.js:14` (require), `main.js:756` (IPC `apk:parse`)
+  - `src/preload.js:10` (`window.apkstart.parseApk`)
+  - `src/core/installer.js:11` (require), `installer.js:40` (finding base inside a split package), `installer.js:149` (main install path)
+  - `scripts/selftest.js:18`, `142`
+  - Tests: `test/run-tests.js:82`, `106`; `test/electron-integration.js:24`, `55`
+- `quickCheck`: **used only in `test/run-tests.js:103-104`**
+- Indirect (`installer.install`): `src/main.js:758` (IPC `apk:install`) ← `src/ui/app.js:484`
 
-### 测试覆盖
-- `test/run-tests.js:103` 「quickCheck 识别 PK 头」
-- `test/run-tests.js:107` 「解析出包名 / 版本 / 启动 Activity」——断言 `package` 匹配 `^[\w.]+$`、有 `versionName`、`launchActivity` 含 `.`
-- `test/run-tests.js:113` 「解析出可用图标」——`iconPng.length > 100` 且 `label` 非空
-- 以上三条都**依赖真实 APK 夹具**，无夹具时整段跳过（`run-tests.js:130-132`）→ CI 上等于没测
-- `test/electron-integration.js:54-62` 用真实 APK 跑「APK 图标 → 多尺寸 ICO」，失败时日志写「图标可能是 webp/jpg 之外的格式」
-- 缺口：`.apks`/`.xapk`（`installer.parseBundle`）无任何用例；`activity-alias`、无 arsc、无图标 的负例都没测
+### Test coverage
+- `test/run-tests.js:103` 「quickCheck 识别 PK 头」 ("quickCheck recognizes the PK header")
+- `test/run-tests.js:107` 「解析出包名 / 版本 / 启动 Activity」 ("parses out package name / version / launch Activity") -- asserts that `package` matches `^[\w.]+$`, that there is a `versionName`, and that `launchActivity` contains `.`
+- `test/run-tests.js:113` 「解析出可用图标」 ("parses out a usable icon") -- `iconPng.length > 100` and `label` is non-empty
+- All three above **depend on a real APK fixture** and the whole block is skipped without one (`run-tests.js:130-132`) → on CI this amounts to not testing at all
+- `test/electron-integration.js:54-62` runs "APK icon → multi-size ICO" with a real APK; on failure the log says 「图标可能是 webp/jpg 之外的格式」 ("the icon may be in a format other than webp/jpg")
+- Gaps: `.apks`/`.xapk` (`installer.parseBundle`) have no cases at all; the negative cases for `activity-alias`, no arsc and no icon are untested
 
 ---
 
 ## 6. `src/core/shortcut.js`
 
-### 职责
-把 APK 图标转成多尺寸 ICO，并写 Windows 桌面/开始菜单 `.lnk`；三级兜底保证快捷方式**永远**有图标。
+### Responsibility
+Converts the APK icon into a multi-size ICO and writes Windows desktop/Start menu `.lnk` files; a three-level fallback guarantees that a shortcut **always** has an icon.
 
-### 对外接口
+### Public interface
 ```js
 const {
   pngToIco, pngBytesToIco, iconToIco,
   writeShortcut, removeShortcut, safeFileName, ICO_SIZES,
 } = require('./shortcut');
 
-ICO_SIZES = [16, 20, 24, 32, 40, 48, 64, 128, 256]   // 9 档，导出但项目内无外部消费者
+ICO_SIZES = [16, 20, 24, 32, 40, 48, 64, 128, 256]   // 9 sizes, exported but with no external consumer within the project
 
-pngToIco(pngBuffer)                  // → Buffer(ICO, DIB 多尺寸) | null；★ 内部 require('electron')，纯 Node 下会抛 TypeError
-pngBytesToIco(png)                   // → Buffer(ICO, PNG-in-ICO 单尺寸) | null；纯 Node 可用
-iconToIco(raw, { decode } = {})      // async → Buffer(ICO) | null；三级兜底
-writeShortcut({                      // → string（写成功的 shortcutPath）
+pngToIco(pngBuffer)                  // → Buffer(ICO, DIB multi-size) | null; ★ calls require('electron') internally, throws TypeError under plain Node
+pngBytesToIco(png)                   // → Buffer(ICO, PNG-in-ICO single size) | null; usable in plain Node
+iconToIco(raw, { decode } = {})      // async → Buffer(ICO) | null; three-level fallback
+writeShortcut({                      // → string (the shortcutPath written successfully)
   shortcutPath, target, args?, iconIcoPath?, description?, cwd?, appUserModelId?,
-})                                   // 失败 throw（三种错误文案见下）
-removeShortcut(p)                    // → boolean，异常吞掉
-safeFileName(name)                   // → string，替换非法字符 + 折叠空白 + 截 60 字符，空则 'Android App'
+})                                   // throws on failure (three error messages, see below)
+removeShortcut(p)                    // → boolean, exceptions are swallowed
+safeFileName(name)                   // → string, replaces illegal characters + collapses whitespace + truncates to 60 characters, 'Android App' if empty
 ```
 
-### 内部关键实现
+### Key internals
 
-**`buildDib(bgra, size)`（`shortcut.js:13-33`）**
-- 手写 40 字节 `BITMAPINFOHEADER`：`biSize=40`、`biWidth=size`、`biHeight=size*2`（XOR + AND 两段）、`biPlanes=1`、`biBitCount=32`、`BI_RGB`、`biSizeImage=size*size*4`（`14-21`）
-- XOR 位图**自下而上**翻转行序（`25-28`，ICO/DIB 的 y 轴朝上）
-- AND 掩码 1bpp、行按 4 字节对齐、**全 0**（`30-31`，注释说明「交给 alpha 通道」）
+**`buildDib(bgra, size)` (`shortcut.js:13-33`)**
+- Hand-written 40-byte `BITMAPINFOHEADER`: `biSize=40`, `biWidth=size`, `biHeight=size*2` (XOR + AND sections), `biPlanes=1`, `biBitCount=32`, `BI_RGB`, `biSizeImage=size*size*4` (`14-21`)
+- The XOR bitmap flips row order to **bottom-up** (`25-28`, the y axis of ICO/DIB points upward)
+- AND mask at 1bpp, rows aligned to 4 bytes, **all 0** (`30-31`, the comment explains it is "left to the alpha channel")
 
-**`pngToIco(pngBuffer)`（`shortcut.js:39-73`）—— 多尺寸 DIB 路线**
-- `require('electron')` 在函数内（`40`），`nativeImage.createFromBuffer`，`isEmpty()` 返回 null（`41-42`）
-- 对 9 档尺寸逐个 `resize({quality:'best'})` → `buildDib(img.toBitmap(), s)`（`45-51`）
-- `img.toBitmap()` 在 Windows 上是 **BGRA**，正好是 DIB 需要的顺序，不需要通道交换
-- ICONDIR：`reserved=0, type=1, count=n`，每项 16 字节：`width/height` u8、`colorCount=0`、`reserved=0`、`planes=1`、`bitCount=32`、`bytesInRes`、`imageOffset`（`53-72`）
-- **宽高字节在 `>=256` 时写 0**（`61-62`）——ICO 目录里单字节 0 表示 256
+**`pngToIco(pngBuffer)` (`shortcut.js:39-73`) -- the multi-size DIB route**
+- `require('electron')` is inside the function (`40`), `nativeImage.createFromBuffer`, returns null if `isEmpty()` (`41-42`)
+- For each of the 9 sizes, `resize({quality:'best'})` → `buildDib(img.toBitmap(), s)` (`45-51`)
+- `img.toBitmap()` is **BGRA** on Windows, exactly the order DIB needs, so no channel swapping is required
+- ICONDIR: `reserved=0, type=1, count=n`, each item 16 bytes: `width/height` u8, `colorCount=0`, `reserved=0`, `planes=1`, `bitCount=32`, `bytesInRes`, `imageOffset` (`53-72`)
+- **The width/height bytes are written as 0 when `>=256`** (`61-62`) -- in an ICO directory a single byte of 0 means 256
 
-**`pngBytesToIco(png)`（`shortcut.js:83-101`）—— PNG-in-ICO 路线**
-- 校验：`Buffer` 且 `length >= 24` 且 `[1,4)` 是 `'PNG'`（`84`），从 IHDR 读 BE 的 `w@16`、`h@20`，`w/h` 非零且 `<= 1024`（`85-87`）
-- ICONDIR 固定 22 字节（6 + 16），`bytesInRes = png.length`，`imageOffset = 22`（`88-99`），数据区**直接就是原 PNG 字节**（不重编码、不丢 alpha）
-- Vista 起合法，所以注释说「老的 DIB 路线在这里会整包失败」（`80-82`）
+**`pngBytesToIco(png)` (`shortcut.js:83-101`) -- the PNG-in-ICO route**
+- Validation: a `Buffer` with `length >= 24` and `[1,4)` equal to `'PNG'` (`84`); reads BE `w@16`, `h@20` from IHDR, with `w/h` non-zero and `<= 1024` (`85-87`)
+- ICONDIR is a fixed 22 bytes (6 + 16), `bytesInRes = png.length`, `imageOffset = 22` (`88-99`), and the data area **is simply the original PNG bytes** (no re-encoding, no loss of alpha)
+- Valid since Vista, which is why the comment says "the old DIB route fails for the whole package here" (`80-82`)
 
-**`iconToIco(raw, {decode})`（`shortcut.js:109-133`）三级兜底**
-1. `nativeImage.createFromBuffer(raw)` 能解（真 PNG/JPEG）→ `img.toPNG()` → `pngToIco`（`111-118`）。**`toPNG()` 是必要的**，因为 raw 可能是 JPEG，而 `pngToIco` 只吃 PNG/JPEG 都行但 DIB 需要像素
-2. 有 `decode` 回调 → `await decode(raw)` 得到 PNG → `pngBytesToIco`（`120-126`）。WebP 走这条（Chromium 解）
-3. 占位：`drawAppIcon(256)` → `pngBytesToIco`（`127-132`）
-4. 全失败返回 null
+**`iconToIco(raw, {decode})` (`shortcut.js:109-133`) three-level fallback**
+1. `nativeImage.createFromBuffer(raw)` can decode it (real PNG/JPEG) → `img.toPNG()` → `pngToIco` (`111-118`). **`toPNG()` is necessary** because raw may be JPEG; `pngToIco` accepts either PNG or JPEG, but DIB needs pixels
+2. There is a `decode` callback → `await decode(raw)` yields a PNG → `pngBytesToIco` (`120-126`). WebP goes this way (decoded by Chromium)
+3. Placeholder: `drawAppIcon(256)` → `pngBytesToIco` (`127-132`)
+4. Returns null if everything fails
 
-**`writeShortcut(opt)`（`shortcut.js:144-169`）**
-- 目录不存在就 `mkdirSync(recursive)`，失败抛「快捷方式目录不可写」（`146-151`）
-- **已存在的 .lnk 先 `unlinkSync`**（`152-154`）
-- `shell.writeShortcutLink(path,'create',{target,args,icon,iconIndex:0,description,cwd,appUserModelId})`（`155-163`），`icon` 缺省用 `target`
-- 返回 false 抛「创建快捷方式失败」（`164`）
-- **回读校验**：`fs.existsSync(shortcutPath)` 为假抛「快捷方式未落盘」（`165-167`）——注释（`138-141`）记录了这个坑：安全软件拦截、桌面被重定向到未登录网盘时，「返回 true 但文件不存在」
+**`writeShortcut(opt)` (`shortcut.js:144-169`)**
+- If the directory does not exist, `mkdirSync(recursive)`; on failure throws 「快捷方式目录不可写」 ("shortcut directory is not writable") (`146-151`)
+- **An existing .lnk is `unlinkSync`ed first** (`152-154`)
+- `shell.writeShortcutLink(path,'create',{target,args,icon,iconIndex:0,description,cwd,appUserModelId})` (`155-163`); `icon` defaults to `target`
+- A false return throws 「创建快捷方式失败」 ("failed to create shortcut") (`164`)
+- **Read-back check**: if `fs.existsSync(shortcutPath)` is false it throws 「快捷方式未落盘」 ("shortcut was not written to disk") (`165-167`) -- the comment (`138-141`) records this pitfall: when security software intercepts, or the desktop is redirected to a network drive that is not logged in, "returns true but the file does not exist"
 
-**`safeFileName`（`shortcut.js:75-77`）**
-`[\\/:*?"<>|]` → `_`、`\s+` → 空格、trim、`slice(0,60)`、空则 `'Android App'`。Windows 保留名（CON/PRN/NUL…）**没有处理**。
+**`safeFileName` (`shortcut.js:75-77`)**
+`[\\/:*?"<>|]` → `_`, `\s+` → space, trim, `slice(0,60)`, `'Android App'` if empty. Windows reserved names (CON/PRN/NUL…) are **not handled**.
 
-### 坑点与不变量
-1. **`pngToIco` 不能在纯 Node 下跑**：`require('electron')` 在 Node 里返回的是 electron.exe 的**路径字符串**，解构出的 `nativeImage` 是 `undefined`，`createFromBuffer` 直接 TypeError（函数内没有 try/catch）。这就是为什么所有 `pngToIco` 用例都在 `test/electron-integration.js`（用 `electron test/...` 跑），而 `npm test` 只测 `pngBytesToIco`/`iconToIco`。
-2. **`shortcut.js:46-48` 的三元两个分支代码完全相同**（只差注释），等价于无条件 `resize`。属于「注释解释了一个并不存在的分支」，可清理。注释表达的真实意图是：**小图放大比缺尺寸好**（会把 64px 图标插值到 256px，显糊但不会出现空图标位）。
-3. **`pngBytesToIco` 的尺寸不变量**：目录宽高是单字节，`>=256` 写 0（=256）。如果传入 512×512 的 PNG，目录会**声称 256 而数据是 512**，部分 shell 会拒显。当前靠调用方保证：`main.js:223` 的 `decodeIcon` 用 `Math.min(256, ...)` 钳过，`pngToIco` 最大也只到 256。**这个约束是隐式的，新增调用方时最容易踩。**
-4. **DIB 的 AND 掩码全 0**：依赖 32bpp 的 alpha 通道。XP 风格的老 shell 对 32bpp alpha 处理不一致，但 Win10/11 没问题。
-5. **`writeShortcut` 先删后建**：会丢失原 .lnk 上的「固定到任务栏」「以管理员身份运行」等属性。`installer.createShortcut` 每次重装都会重建，所以用户手动 pin 的项可能失效（pin 的是 AUMID，通常还能恢复）。
-6. **`icon: opt.iconIcoPath || opt.target`**：ico 生成失败时用 exe 图标，不会出现「白纸」图标。
-7. **`appUserModelId` 是可选项**（`162`），`installer.js:299` 之后传了「每个应用一个 AUMID」来分组任务栏——注释在 `installer.js:299`，`writeShortcut` 只是透传。
-8. `removeShortcut` 吞掉所有异常返回 false；`installer.uninstall` 不检查返回值（`installer.js:373-374`）。
+### Pitfalls and invariants
+1. **`pngToIco` cannot run under plain Node**: in Node, `require('electron')` returns the **path string** of electron.exe, so the destructured `nativeImage` is `undefined` and `createFromBuffer` is an immediate TypeError (there is no try/catch inside the function). This is why all `pngToIco` cases are in `test/electron-integration.js` (run with `electron test/...`), while `npm test` only tests `pngBytesToIco`/`iconToIco`.
+2. **The two branches of the ternary at `shortcut.js:46-48` are identical code** (differing only in comments), equivalent to an unconditional `resize`. It is a case of "a comment explaining a branch that does not exist" and can be cleaned up. The real intent expressed by the comment is: **upscaling a small image is better than missing a size** (a 64px icon gets interpolated to 256px, which looks blurry but leaves no empty icon slot).
+3. **Size invariant of `pngBytesToIco`**: the directory width/height are single bytes, and `>=256` is written as 0 (=256). If a 512×512 PNG is passed in, the directory **claims 256 while the data is 512**, and some shells will refuse to display it. Currently the callers guarantee this: `decodeIcon` at `main.js:223` clamps with `Math.min(256, ...)`, and `pngToIco` also goes up to 256 at most. **This constraint is implicit and is the easiest to trip over when adding a new caller.**
+4. **The DIB AND mask is all 0**: it relies on the 32bpp alpha channel. Old XP-style shells handle 32bpp alpha inconsistently, but Win10/11 are fine.
+5. **`writeShortcut` deletes before creating**: properties on the original .lnk such as "Pin to taskbar" and "Run as administrator" are lost. `installer.createShortcut` rebuilds on every reinstall, so items the user pinned manually may stop working (what gets pinned is the AUMID, so it can usually still be recovered).
+6. **`icon: opt.iconIcoPath || opt.target`**: when ico generation fails the exe icon is used, so no "blank paper" icon appears.
+7. **`appUserModelId` is optional** (`162`); from `installer.js:299` onward "one AUMID per app" is passed in to group the taskbar -- the comment is at `installer.js:299`, and `writeShortcut` just passes it through.
+8. `removeShortcut` swallows all exceptions and returns false; `installer.uninstall` does not check the return value (`installer.js:373-374`).
 
-### 被谁调用
-- `pngToIco`：`src/main.js:1310`（require）、`1311`（品牌 ICO 缺失时现算）；`shortcut.js:115`（`iconToIco` 内部）；`test/electron-integration.js:23`、`29`、`56`
-- `pngBytesToIco`：`shortcut.js:123`、`129`；`test/auto-test.js:495`、`498`、`502`
-- `iconToIco`：`src/core/installer.js:13`（require）、`212`（安装时）、`346`（补建图标时）；`test/auto-test.js:495`、`505`、`507`
-- `writeShortcut`：`installer.js:13`、`292`（`createShortcut`）；`test/electron-integration.js:23`、`35`
-- `removeShortcut`：`installer.js:13`、`373`、`374`（卸载）
-- `safeFileName`：`installer.js:13`、`75`（桌面路径）、`88`（开始菜单路径）、`319`（兜底路径）
-- `ICO_SIZES`：仅 `shortcut.js:45` 使用；导出无外部消费者
-- 调用上下文：`ctx.decodeIcon` 由 `main.js:213` 定义、`main.js:1498` 注入 `Installer`
+### Who calls it
+- `pngToIco`: `src/main.js:1310` (require), `1311` (computed on the fly when the brand ICO is missing); `shortcut.js:115` (inside `iconToIco`); `test/electron-integration.js:23`, `29`, `56`
+- `pngBytesToIco`: `shortcut.js:123`, `129`; `test/auto-test.js:495`, `498`, `502`
+- `iconToIco`: `src/core/installer.js:13` (require), `212` (at install time), `346` (when rebuilding the icon); `test/auto-test.js:495`, `505`, `507`
+- `writeShortcut`: `installer.js:13`, `292` (`createShortcut`); `test/electron-integration.js:23`, `35`
+- `removeShortcut`: `installer.js:13`, `373`, `374` (uninstall)
+- `safeFileName`: `installer.js:13`, `75` (desktop path), `88` (Start menu path), `319` (fallback path)
+- `ICO_SIZES`: used only at `shortcut.js:45`; the export has no external consumer
+- Calling context: `ctx.decodeIcon` is defined at `main.js:213` and injected into `Installer` at `main.js:1498`
 
-### 测试覆盖
-- `test/auto-test.js:494` 「PNG-in-ICO 与 WebP 图标兜底都能产出可用 ICO」——断言 ICO 头 `type=1/count=1`、`bytesInRes` 等于 PNG 长度、`ico.slice(22)` 与原 PNG 完全相等、非法输入返回 null、WebP 无 decode 时回退占位、有 decode 时用真实图。**这是本文件覆盖最好的一条。**
-- `test/electron-integration.js`（`electron test/electron-integration.js`，**不在 `npm test` 里**）：步骤「生成 ICO」「创建 .lnk」「删除 .lnk」「APK 图标 → 多尺寸 ICO」，结果写 `test/out/result.json`。
-- 缺口：`pngToIco` 的 DIB 字节结构没有断言（只在 Electron 集成里「能生成且 >1000 字节」）；`safeFileName` 的保留名/超长/非法字符无单测；`writeShortcut` 的「返回 true 但没落盘」分支无法在测试中构造。
+### Test coverage
+- `test/auto-test.js:494` 「PNG-in-ICO 与 WebP 图标兜底都能产出可用 ICO」 ("both PNG-in-ICO and the WebP icon fallback produce a usable ICO") -- asserts the ICO header `type=1/count=1`, that `bytesInRes` equals the PNG length, that `ico.slice(22)` is exactly equal to the original PNG, that invalid input returns null, that WebP without decode falls back to the placeholder, and that with decode the real image is used. **This is the best-covered item in this file.**
+- `test/electron-integration.js` (`electron test/electron-integration.js`, **not part of `npm test`**): steps 「生成 ICO」 ("generate ICO"), 「创建 .lnk」 ("create .lnk"), 「删除 .lnk」 ("delete .lnk"), 「APK 图标 → 多尺寸 ICO」 ("APK icon → multi-size ICO"); results are written to `test/out/result.json`.
+- Gaps: the DIB byte structure of `pngToIco` has no assertion (in the Electron integration only "it can be generated and is >1000 bytes"); the reserved names / overlong / illegal characters of `safeFileName` have no unit tests; the "returns true but nothing on disk" branch of `writeShortcut` cannot be constructed in a test.
 
 ---
 
 ## 7. `src/core/assoc.js`
 
-### 职责
-在 `HKCU\Software\Classes` 下注册/注销 `.apk` 文件关联（不需要管理员权限），双击 APK → `apkstart.exe "%1"`。
+### Responsibility
+Registers/unregisters the `.apk` file association under `HKCU\Software\Classes` (no administrator rights needed); double-clicking an APK → `apkstart.exe "%1"`.
 
-### 对外接口
+### Public interface
 ```js
 const { registerAssociation, unregisterAssociation, PROGID } = require('./assoc');
 PROGID = 'ApkStart.apk'
 
-registerAssociation(exePath /*: string, 必填 */, iconPath /*?: string */, extraArgs /*?: string */)
-  // → { ok: true, progId: 'ApkStart.apk' }   ★ 永远 ok:true，即使每条 reg 都失败
-unregisterAssociation() → { ok: true }        // 同上
+registerAssociation(exePath /*: string, required */, iconPath /*?: string */, extraArgs /*?: string */)
+  // → { ok: true, progId: 'ApkStart.apk' }   ★ always ok:true, even if every reg call fails
+unregisterAssociation() → { ok: true }        // same as above
 ```
 
-### 内部关键实现
-- `reg(args)`（`assoc.js:11-18`）：`execFileSync('reg', args, {windowsHide:true, stdio:'pipe'})`，**异常全部吞掉返回 false**，不向上传播。→ 所有注册表写入都是「尽力而为」，调用方拿不到失败信息。
-- `notifyShell()`（`assoc.js:20-33`）：PowerShell `Add-Type` P/Invoke 调 `SHChangeNotify(0x08000000=SHCNE_ASSOCCHANGED, 0, NULL, NULL)` 让资源管理器刷新图标/关联；`timeout: 8000`，失败忽略（注释 `32`）。
-- `registerAssociation`（`assoc.js:40-56`）写 6 条：
-  1. `HKCU\Software\Classes\.apk` 默认值 = `ApkStart.apk`
-  2. `.apk\OpenWithProgids` 增加 `ApkStart.apk`（`REG_NONE` 空值，`46`，这是「打开方式」列表里出现的正确写法）
-  3. `ApkStart.apk` 默认值 + `FriendlyTypeName` = 「Android 应用包」
+### Key internals
+- `reg(args)` (`assoc.js:11-18`): `execFileSync('reg', args, {windowsHide:true, stdio:'pipe'})`, **swallows all exceptions and returns false**, without propagating them. → All registry writes are "best effort", and the caller gets no failure information.
+- `notifyShell()` (`assoc.js:20-33`): PowerShell `Add-Type` P/Invoke calls `SHChangeNotify(0x08000000=SHCNE_ASSOCCHANGED, 0, NULL, NULL)` to make Explorer refresh icons/associations; `timeout: 8000`, failures ignored (comment at `32`).
+- `registerAssociation` (`assoc.js:40-56`) writes 6 items:
+  1. Default value of `HKCU\Software\Classes\.apk` = `ApkStart.apk`
+  2. Adds `ApkStart.apk` to `.apk\OpenWithProgids` (empty `REG_NONE` value, `46`; this is the correct way to appear in the "Open with" list)
+  3. Default value of `ApkStart.apk` + `FriendlyTypeName` = 「Android 应用包」 ("Android application package")
   4. `DefaultIcon` = `"<icon>",0`
-  5. `shell\open` 默认值 = 「安装到 ApkStart」
-  6. `shell\open\command` = `"<exePath>" <extraArgs> "%1"`（`43`）
-- `command` 拼接（`assoc.js:43`）：`extraArgs` **由调用方负责带引号**（开发模式要传应用目录）。实际调用点：`main.js:1315` 传 `l.args`（`launcherInfo()` 已带引号），`scripts/assoc.js:22` 传 `"<appDir>"`。
-- `unregisterAssociation`（`assoc.js:58-66`）：删 `OpenWithProgids` 里的值 → 删整个 `ApkStart.apk` 子树 → **无条件**把 `.apk` 默认值置空 → 通知 shell。
+  5. Default value of `shell\open` = 「安装到 ApkStart」 ("Install to ApkStart")
+  6. `shell\open\command` = `"<exePath>" <extraArgs> "%1"` (`43`)
+- `command` concatenation (`assoc.js:43`): **the caller is responsible for quoting** `extraArgs` (development mode has to pass the app directory). Actual call sites: `main.js:1315` passes `l.args` (`launcherInfo()` already quotes it), `scripts/assoc.js:22` passes `"<appDir>"`.
+- `unregisterAssociation` (`assoc.js:58-66`): deletes the value in `OpenWithProgids` → deletes the whole `ApkStart.apk` subtree → **unconditionally** blanks the `.apk` default value → notifies the shell.
 
-### 坑点与不变量
-1. **★★ 注释与实现不一致（真缺陷）**：`assoc.js:62` 写着「仅当 .apk 仍指向我们自己时才清掉默认值」，但 `assoc.js:63` 是 `reg(['add', ...EXT, '/ve', '/d', '', '/f'])` **无任何条件**。后果：用户原本把 `.apk` 关联到别的解包工具（或系统默认「未知类型」），取消关联后默认值被清空，原关联丢失且没有备份/恢复。修法：先 `reg query` 读当前默认值，等于 `PROGID` 才清。
-2. **返回值没有信息量**：`registerAssociation` 恒返回 `ok:true`，`main.js:1315` 的 IPC 因此无法区分「成功」和「全部被策略拦截」。UI 若要做成功提示是假的。
-3. **`notifyShell` 依赖 PowerShell + `Add-Type`**：无 PowerShell/受限策略的机器上静默失败，关联不刷新（需要用户重新登录或手动刷新）。`timeout: 8000` 是同步阻塞主进程的，最坏卡 8 秒。
-4. **`extraArgs` 的引号责任在调用方**（`assoc.js:43`），传入含空格但没引号的路径会拼出错误命令行。
-5. 只写 HKCU，不碰 HKLM —— 这是「不需要管理员」的关键，也意味着**多用户下每个用户都要各自注册**。
-6. `PROGID` 是写死的 `'ApkStart.apk'`，与 `EXT='.apk'` 一起构成注册表契约；改名会导致旧版本注册的残留项无法被 `unregisterAssociation` 清掉（它只删 `PROGID` 这一棵）。
+### Pitfalls and invariants
+1. **★★ Comment and implementation disagree (a real defect)**: `assoc.js:62` says "clear the default value only if .apk still points to ourselves", but `assoc.js:63` is `reg(['add', ...EXT, '/ve', '/d', '', '/f'])` with **no condition at all**. Consequence: if the user had associated `.apk` with another unpacking tool (or the system default "Unknown file type"), the default value is cleared after unassociating, the original association is lost, and there is no backup/restore. Fix: first `reg query` the current default value, and clear it only if it equals `PROGID`.
+2. **The return value carries no information**: `registerAssociation` always returns `ok:true`, so the IPC at `main.js:1315` cannot tell "success" apart from "everything was blocked by policy". If the UI shows a success message, it is a false one.
+3. **`notifyShell` depends on PowerShell + `Add-Type`**: on machines without PowerShell or with restricted policies it fails silently and the association is not refreshed (the user has to log in again or refresh manually). `timeout: 8000` synchronously blocks the main process; in the worst case it hangs for 8 seconds.
+4. **The responsibility for quoting `extraArgs` lies with the caller** (`assoc.js:43`); passing a path that contains spaces but no quotes produces a wrong command line.
+5. Only HKCU is written, HKLM is not touched -- this is the key to "no administrator needed", and it also means **in a multi-user setup each user has to register separately**.
+6. `PROGID` is hard-coded as `'ApkStart.apk'` and together with `EXT='.apk'` forms the registry contract; renaming it would leave entries registered by old versions that `unregisterAssociation` cannot remove (it only deletes the `PROGID` tree).
 
-### 被谁调用
-- `registerAssociation`：`src/main.js:30`（require）、`main.js:1315`（IPC `assoc:register`）；`scripts/assoc.js:10`、`21`
-- `unregisterAssociation`：`main.js:1318`（IPC `assoc:unregister`）、`main.js:1351`（卸载流程里 `try/catch`）；`scripts/assoc.js:26`
-- `PROGID`：`main.js:1297`（`assoc:status` 用 `reg query` 输出里是否含它判断已关联）
-- UI：`src/ui/app.js:754-755` 只消费 `assoc:status` 的 `registered` 字段
+### Who calls it
+- `registerAssociation`: `src/main.js:30` (require), `main.js:1315` (IPC `assoc:register`); `scripts/assoc.js:10`, `21`
+- `unregisterAssociation`: `main.js:1318` (IPC `assoc:unregister`), `main.js:1351` (in `try/catch` in the uninstall flow); `scripts/assoc.js:26`
+- `PROGID`: `main.js:1297` (`assoc:status` checks whether the `reg query` output contains it to decide whether it is associated)
+- UI: `src/ui/app.js:754-755` consumes only the `registered` field of `assoc:status`
 
-### 测试覆盖
-**无。** `grep -r assoc test/` 零命中，`auto-test.js` / `engine-test.js` / `run-tests.js` 都没有注册表用例（因为会改状态）。`scripts/assoc.js` 是手动开关。这是全组里唯一「完全没有自动化验证」的模块。
+### Test coverage
+**None.** `grep -r assoc test/` has zero hits, and none of `auto-test.js` / `engine-test.js` / `run-tests.js` has a registry case (because it would change state). `scripts/assoc.js` is a manual switch. This is the only module in the whole group with "no automated verification at all".
 
 ---
 
 ## 8. `src/core/version.js`
 
-### 职责
-版本号比较。独立成小模块，**为了避免 `updater` ↔ `sources` 循环依赖**（`version.js:3` 注释）。
+### Responsibility
+Version number comparison. Split out into its own small module **to avoid an `updater` ↔ `sources` circular dependency** (comment at `version.js:3`).
 
-### 对外接口
+### Public interface
 ```js
 const { parseVer, cmpVer } = require('./version');
 
-parseVer(v)     // → Array<number|string>：去 'v' 前缀，按 [.+-] 切，纯数字段转 Number，过滤空段
-cmpVer(a, b)    // → 1 (a>b) | -1 (a<b) | 0 (相等)
+parseVer(v)     // → Array<number|string>: strips the 'v' prefix, splits on [.+-], converts purely numeric segments to Number, filters out empty segments
+cmpVer(a, b)    // → 1 (a>b) | -1 (a<b) | 0 (equal)
 ```
 
-### 内部关键实现
-- `parseVer`（`version.js:7-13`）：`String(v||'')` → `replace(/^v/i,'')` → `split(/[.+-]/)` → 数字段转 `Number`，非数字段保留字符串 → `.filter(x => x !== '')`。
-  - `'v0.3.2'` → `[0,3,2]`；`'0.3.2-preview'` → `[0,3,2,'preview']`；`'1.0.0+build'` → `[1,0,0,'build']`。
-- `cmpVer`（`version.js:16-34`）：取较长者长度逐段比；**一方先耗尽 → 短的更小**（`23-24`）；两边都是 number 走数值比，否则 `String()` 字典序（`25-31`）。
+### Key internals
+- `parseVer` (`version.js:7-13`): `String(v||'')` → `replace(/^v/i,'')` → `split(/[.+-]/)` → numeric segments converted to `Number`, non-numeric segments kept as strings → `.filter(x => x !== '')`.
+  - `'v0.3.2'` → `[0,3,2]`; `'0.3.2-preview'` → `[0,3,2,'preview']`; `'1.0.0+build'` → `[1,0,0,'build']`.
+- `cmpVer` (`version.js:16-34`): compares segment by segment up to the longer length; **whichever runs out first → the shorter one is smaller** (`23-24`); if both sides are numbers they are compared numerically, otherwise by `String()` lexicographic order (`25-31`).
 
-### 坑点与不变量
-1. **`cmpVer('1.0','1.0.0') === -1`，不是 0**（`23-24` 的语义）。用于 `updater.hasUpdate`（`updater.js:109`）时，「当前 1.0 / 远端 1.0.0」会判定为有更新——目前版本号始终三段，未触发，但**不要用它做「相等」判断**。
-2. **不是 semver**：预发布段按字符串比 → `'preview' > 'beta'`（字典序），`'rc1' > 'rc'`；`1.0.0+build` 会因多一段而**大于** `1.0.0`（semver 里 build metadata 应被忽略）。对「GitHub/Gitee release tag 排序」这个用途足够。
-3. 数字段用 `Number()`，所以 `'01'` 和 `'1'` 相等；`'1.10' > '1.9'` 正确（数值比）。
-4. 空串 / `null` → `[]`，与任何非空版本比都是 `-1`。
-5. 模块刻意零依赖（只 export 两个纯函数），任何一方想加依赖都会重新引入循环。
+### Pitfalls and invariants
+1. **`cmpVer('1.0','1.0.0') === -1`, not 0** (the semantics of `23-24`). When used in `updater.hasUpdate` (`updater.js:109`), "current 1.0 / remote 1.0.0" is judged as having an update -- currently version numbers are always three segments so this is not triggered, but **do not use it to test for "equality"**.
+2. **Not semver**: pre-release segments are compared as strings → `'preview' > 'beta'` (lexicographic), `'rc1' > 'rc'`; `1.0.0+build` is **greater than** `1.0.0` because it has an extra segment (in semver, build metadata should be ignored). This is good enough for the purpose of "sorting GitHub/Gitee release tags".
+3. Numeric segments use `Number()`, so `'01'` and `'1'` are equal; `'1.10' > '1.9'` is correct (numeric comparison).
+4. Empty string / `null` → `[]`, which compares as `-1` against any non-empty version.
+5. The module is deliberately zero-dependency (it only exports two pure functions); anyone who wants to add a dependency would reintroduce the cycle.
 
-### 被谁调用
-- `cmpVer`：
-  - `src/core/provision.js:17`（require）、`513`（`cands.sort((a,b) => cmpVer(b.tag, a.tag))`，挑镜像版本）
-  - `src/core/sources.js:20`（require）、`299`（release 列表按 tag 降序）
-  - `src/core/updater.js:22`（require）、`109`（`hasUpdate: cmpVer(merged.tag, this.current) > 0`）、`333`（**再导出** `cmpVer`，所以 `updater.js` 的消费者可以绕开 version.js）
-- `parseVer`：仅 `version.js:17-18`（`cmpVer` 内部）
-- 测试：`test/auto-test.js:821` 从 `../src/core/updater` 引入（走 re-export），不是直接引 `version.js`
+### Who calls it
+- `cmpVer`:
+  - `src/core/provision.js:17` (require), `513` (`cands.sort((a,b) => cmpVer(b.tag, a.tag))`, picking the image version)
+  - `src/core/sources.js:20` (require), `299` (release list sorted by tag in descending order)
+  - `src/core/updater.js:22` (require), `109` (`hasUpdate: cmpVer(merged.tag, this.current) > 0`), `333` (**re-exports** `cmpVer`, so consumers of `updater.js` can bypass version.js)
+- `parseVer`: only `version.js:17-18` (inside `cmpVer`)
+- Tests: `test/auto-test.js:821` imports from `../src/core/updater` (via the re-export), not directly from `version.js`
 
-### 测试覆盖
-- `test/auto-test.js:820` 「版本比较按数字逐段比，v 前缀 / 多段都正确」——4 条断言：`v0.3.2 > 0.3.1`、`v` 前缀相等、`0.10.0 > 0.9.9`（防字符串比）、`1.0.0 < 1.0.1`。
-- 缺口：`1.0` vs `1.0.0`、预发布段、`+build`、空值都没有用例。
+### Test coverage
+- `test/auto-test.js:820` 「版本比较按数字逐段比，v 前缀 / 多段都正确」 ("version comparison compares segment by segment numerically; v prefix / multiple segments are both correct") -- 4 assertions: `v0.3.2 > 0.3.1`, equality with the `v` prefix, `0.10.0 > 0.9.9` (guards against string comparison), `1.0.0 < 1.0.1`.
+- Gaps: there are no cases for `1.0` vs `1.0.0`, pre-release segments, `+build` or empty values.
 
 ---
 
 ## 9. `src/core/logfile.js`
 
-### 职责
-轻量日志追加 + 按大小滚动（只保留一份 `.1.log` 备份），防止 `app.log` / `emulator.log` 无限增长吃磁盘。
+### Responsibility
+Lightweight log appending + size-based rotation (keeps only one `.1.log` backup), preventing `app.log` / `emulator.log` from growing without limit and eating up the disk.
 
-### 对外接口
+### Public interface
 ```js
 const { append, rotate, trimNow } = require('./logfile');
 
-append(file, line, limitKB = 2048)   // → boolean（true=写入成功；任何异常 false，日志永不抛）
-rotate(file, limitKB)                // → boolean（true=本次执行了滚动）
-trimNow(file, limitKB = 2048)        // → boolean（= rotate，但绕过计数器；★ src 里无调用者）
+append(file, line, limitKB = 2048)   // → boolean (true=write succeeded; false on any exception, logging never throws)
+rotate(file, limitKB)                // → boolean (true=a rotation was performed this time)
+trimNow(file, limitKB = 2048)        // → boolean (= rotate, but bypasses the counter; ★ no caller in src)
 ```
 
-### 内部关键实现
-- 动机注释（`logfile.js:4-9`）：emulator 每次开机内核日志几十 KB，一天开关十几次 + qemu verbose → 几个月几百 MB。
-- `counters = new Map()`（`13`）：**进程内**按文件路径计数，跨进程不共享。
-- `rotate(file, limitKB)`（`15-26`）：
-  - `statSync` 失败（文件不存在）→ catch 返回 false（`23-25`）
-  - `size < limitKB*1024` → false（`18`），即**只有超过上限才滚**
-  - 备份名：`file.replace(/\.log$/i, '.1.log')`（`19`）；先 `rmSync(bak,{force:true})` 再 `renameSync(file,bak)` → 永远只留一份备份
-- `append(file, line, limitKB)`（`33-45`）：
-  - `mkdirSync(dirname, {recursive:true})`（`35`，即使写日志也保证目录存在）
-  - 计数器 +1；**`n===1`（进程内第一次）或 `n%200===0` 时**才 `rotate`（`39`，注释 `38`：`statSync` 很便宜但没必要每行做）
-  - `appendFileSync(file, line.endsWith('\n') ? line : line+'\n')`（`40`，自动补换行）
-  - 下限钳制：`Math.max(256, Number(limitKB) || 2048)`（`39` / `49`）——上限最小 256KB
-  - 整个函数包在 try/catch，失败返回 false（`41-44`）
+### Key internals
+- Motivation comment (`logfile.js:4-9`): the emulator writes tens of KB of kernel log on every boot; switching it on and off a dozen times a day + qemu verbose → hundreds of MB in a few months.
+- `counters = new Map()` (`13`): counts **within the process** by file path; not shared across processes.
+- `rotate(file, limitKB)` (`15-26`):
+  - `statSync` fails (file does not exist) → catch returns false (`23-25`)
+  - `size < limitKB*1024` → false (`18`), i.e. it **rotates only when the limit is exceeded**
+  - Backup name: `file.replace(/\.log$/i, '.1.log')` (`19`); first `rmSync(bak,{force:true})`, then `renameSync(file,bak)` → only one backup is ever kept
+- `append(file, line, limitKB)` (`33-45`):
+  - `mkdirSync(dirname, {recursive:true})` (`35`, ensures the directory exists even when just writing a log)
+  - Counter +1; `rotate` **only when `n===1` (first time in the process) or `n%200===0`** (`39`, comment at `38`: `statSync` is cheap but there is no need to do it on every line)
+  - `appendFileSync(file, line.endsWith('\n') ? line : line+'\n')` (`40`, adds a newline automatically)
+  - Lower-bound clamp: `Math.max(256, Number(limitKB) || 2048)` (`39` / `49`) -- the limit is at least 256KB
+  - The whole function is wrapped in try/catch and returns false on failure (`41-44`)
 
-### 坑点与不变量
-1. **★ 文件名不以 `.log` 结尾时会丢日志**：`bak === file`，于是 `rmSync(bak)` 把文件删掉，`renameSync` 因源不存在失败（ENOENT）→ 返回 false，**原日志已被删除**。当前两处调用都传 `*.log`（`app.log`、`emulator.log`），所以没炸；任何新增调用必须遵守「文件名以 .log 结尾」这个隐式契约。
-2. **滚动发生在 append 之前**（`39` 在 `40` 之前）：滚动后立刻写新文件，日志连续，不会出现「滚完这一行丢了」。
-3. **计数器是进程级的**：主进程重启后从 1 重新计数 → 每次启动必做一次 `statSync`，行为正确（也意味着**长时间不重启**时最多漏检 199 行）。
-4. **多写者无锁**：主进程和（未来的）子进程若写同一文件，`rotate` 有竞态（A 删 bak、B 也删、A rename 成功、B rename 失败 → B 的日志写进新文件，其实可接受）。
-5. **`limitKB` 语义是「滚动阈值」不是「硬上限」**：单次 append 的 `line` 可以任意长（emulator 一次写几十 KB 的启动输出），滚动后文件仍可能远超阈值，直到下一次检查。
-6. **`trimNow` 是死代码**（`48-50`，全项目零调用）：原本给「启动时先清理」用，实际 `append` 的 `n===1` 分支已经覆盖。
-7. 调用方传的 `limitKB` 并不统一：`main.js:84` 用 `settings.engine.logLimitKB`；`emulator.js:576` 用 `logLimitKB * 4`（并再 `Math.max(2048, ...)`）——同一设置项在两处被放大 4 倍，读设置页数字时要记得这一点。
+### Pitfalls and invariants
+1. **★ Logs are lost when the filename does not end in `.log`**: `bak === file`, so `rmSync(bak)` deletes the file, and `renameSync` fails because the source does not exist (ENOENT) → returns false, **and the original log has already been deleted**. Both current call sites pass `*.log` (`app.log`, `emulator.log`), so it has not blown up; any new call must honor the implicit contract "the filename ends in .log".
+2. **Rotation happens before append** (`39` comes before `40`): the new file is written right after rotating, so the log is continuous and there is no "this line was lost after rotating".
+3. **The counter is process-level**: after the main process restarts it counts from 1 again → one `statSync` is guaranteed on every startup, which is correct behavior (it also means that **without a restart for a long time** at most 199 lines go unchecked).
+4. **Multiple writers without a lock**: if the main process and a (future) child process write the same file, `rotate` has a race (A deletes bak, B deletes it too, A's rename succeeds, B's rename fails → B's log gets written into the new file, which is actually acceptable).
+5. **The semantics of `limitKB` are "rotation threshold", not "hard limit"**: the `line` of a single append can be arbitrarily long (the emulator writes tens of KB of startup output at once), and after rotation the file may still far exceed the threshold until the next check.
+6. **`trimNow` is dead code** (`48-50`, zero calls in the whole project): it was originally meant for "clean up first at startup", but the `n===1` branch of `append` already covers that.
+7. The `limitKB` passed by callers is not uniform: `main.js:84` uses `settings.engine.logLimitKB`; `emulator.js:576` uses `logLimitKB * 4` (and then `Math.max(2048, ...)`) -- the same setting is multiplied by 4 in one of the two places, so remember this when reading the number on the settings page.
 
-### 被谁调用
-- `append`：
-  - `src/main.js:85`（`appLog()`，`limit = store.getSettings().engine.logLimitKB || 2048`，见 `main.js:84`）
-  - `src/core/emulator.js:577`（`_logWrite()`，`limit = max(2048, logLimitKB*4)`，见 `emulator.js:576`）
-  - 注意两处都是**函数内 `require('./logfile')`**（延迟加载），不是模块顶部
-- `rotate`：`logfile.js:39`（自身）、`test/auto-test.js:1408`
-- `trimNow`：无
-- 测试：`test/auto-test.js:1405`
+### Who calls it
+- `append`:
+  - `src/main.js:85` (`appLog()`, `limit = store.getSettings().engine.logLimitKB || 2048`, see `main.js:84`)
+  - `src/core/emulator.js:577` (`_logWrite()`, `limit = max(2048, logLimitKB*4)`, see `emulator.js:576`)
+  - Note that both places do `require('./logfile')` **inside the function** (lazy loading), not at the top of the module
+- `rotate`: `logfile.js:39` (itself), `test/auto-test.js:1408`
+- `trimNow`: none
+- Tests: `test/auto-test.js:1405`
 
-### 测试覆盖
-- `test/auto-test.js:1404` 「日志超过上限自动滚动，只保留一份备份」——写 300KB、`rotate(f,256)`、断言文件变成 `rot.1.log`。
-- 缺口：`append` 的计数/自动滚动路径（`n===1`、`n%200`）没有用例；`trimNow` 没有；非 `.log` 文件名的丢数据路径没有。
-
----
-
-## 10. 附：`src/core/display.js`（同属纯工具小模块）
-
-虽然不属于解析链，但它是 `src/core` 里另一个「零依赖纯计算、可单测」的小模块，接盘时值得知道。
-
-- **职责**：显示适配的纯计算（不依赖 Electron/adb），全屏/窗口的窗口矩形与 Android 分辨率（`display.js:2-6`）。
-- **接口**：`densityFor(w,h,manual)` → number（manual>0 时 clamp 120..640，否则 `min(w,h)/2.57` clamp 200..480，`7-10`）；`portraitSize(str)` → `{w,h}`（正则 `^(\d{3,4})x(\d{3,4})$`，非竖屏/越界回落 `900x1600`，`12-18`）；`defaultBounds(area)` → `{x,y,w,h}`（高 84%、宽 = 高·9/16、居中，`20-28`）；`fullscreenBounds(portrait,area)`（铺满高度、按竖屏比例算宽、水平居中，`36-46`）；`sizeFor(mode,portrait,area)`（`55-57`）。
-- **关键坑点**：`sizeFor` **完全忽略 `mode` 参数**（`55-57`，永远返回竖屏预设）。这不是 bug：注释（`48-54`）说明模拟器窗口宽高比在开机时被 LCD 锁定，改 Android 分辨率会让画面变形；「全屏」只是把窗口最大化。
-- **被谁调用**：`src/main.js:32`（require）、`main.js:276`（`display.portraitSize(d.portrait || '540x960')`）；测试 `test/auto-test.js:465`。
-- **测试**：`auto-test.js:465` 「显示适配：窗口/全屏共用竖屏分辨率，窗口比例 9:16 可拉伸」，覆盖 `sizeFor`/`defaultBounds`/`fullscreenBounds`/`densityFor`。
+### Test coverage
+- `test/auto-test.js:1404` 「日志超过上限自动滚动，只保留一份备份」 ("the log rotates automatically when over the limit and keeps only one backup") -- writes 300KB, `rotate(f,256)`, asserts that the file became `rot.1.log`.
+- Gaps: the counting/automatic rotation path of `append` (`n===1`, `n%200`) has no cases; `trimNow` has none; the data-loss path for non-`.log` filenames has none.
 
 ---
 
-# 11. 离线解析栈总览
+## 10. Appendix: `src/core/display.js` (likewise a small pure utility module)
 
-## 11.1 入口与调用链
+Although it is not part of the parsing chain, it is another small "zero-dependency, pure computation, unit-testable" module in `src/core`, worth knowing about when you take over.
 
-**四个入口**
-| 入口 | 链路 |
+- **Responsibility**: pure calculations for display fitting (no dependency on Electron/adb): the window rectangle for fullscreen/windowed mode and the Android resolution (`display.js:2-6`).
+- **Interface**: `densityFor(w,h,manual)` → number (when manual>0 clamp to 120..640, otherwise `min(w,h)/2.57` clamped to 200..480, `7-10`); `portraitSize(str)` → `{w,h}` (regex `^(\d{3,4})x(\d{3,4})$`, falls back to `900x1600` if not portrait / out of range, `12-18`); `defaultBounds(area)` → `{x,y,w,h}` (height 84%, width = height·9/16, centered, `20-28`); `fullscreenBounds(portrait,area)` (fills the height, computes the width from the portrait ratio, centered horizontally, `36-46`); `sizeFor(mode,portrait,area)` (`55-57`).
+- **Key pitfall**: `sizeFor` **completely ignores the `mode` argument** (`55-57`, always returns the portrait preset). This is not a bug: the comment (`48-54`) explains that the emulator window's aspect ratio is locked by the LCD at boot, and changing the Android resolution would distort the picture; "fullscreen" only maximizes the window.
+- **Who calls it**: `src/main.js:32` (require), `main.js:276` (`display.portraitSize(d.portrait || '540x960')`); test `test/auto-test.js:465`.
+- **Test**: `auto-test.js:465` 「显示适配：窗口/全屏共用竖屏分辨率，窗口比例 9:16 可拉伸」 ("display fitting: windowed/fullscreen share the portrait resolution, the 9:16 window ratio is stretchable"), covering `sizeFor`/`defaultBounds`/`fullscreenBounds`/`densityFor`.
+
+---
+
+# 11. Offline parsing stack overview
+
+## 11.1 Entry points and call chain
+
+**Four entry points**
+| Entry point | Chain |
 |---|---|
-| UI 预览解析 | `ui/app.js` → `preload.js:10` `parseApk` → `main.js:756` `apk:parse` → `parseApk` |
-| UI 安装（实际主路径） | `ui/app.js:484` `api.installApk` → `main.js:758` `apk:install` → `installer.install`（`installer.js:141`）→ `parseApk`（`149`）或 `parseBundle`（`146`） |
-| 双击 .apk（文件关联） | `assoc.js` 写的 `command` → `apkstart.exe "%1"` → `main.js:206` `parseArgs` 识别 `.apk` → 安装流程 |
-| 命令行自检 | `scripts/selftest.js:142` → `parseApk` |
+| UI preview parsing | `ui/app.js` → `preload.js:10` `parseApk` → `main.js:756` `apk:parse` → `parseApk` |
+| UI install (the actual main path) | `ui/app.js:484` `api.installApk` → `main.js:758` `apk:install` → `installer.install` (`installer.js:141`) → `parseApk` (`149`) or `parseBundle` (`146`) |
+| Double-clicking a .apk (file association) | the `command` written by `assoc.js` → `apkstart.exe "%1"` → `main.js:206` `parseArgs` recognizes `.apk` → install flow |
+| Command-line self-test | `scripts/selftest.js:142` → `parseApk` |
 
-**从 `parseApk(filePath)` 开始的文字版调用链**
+**Text version of the call chain starting from `parseApk(filePath)`**
 
 ```
 parseApk(filePath)                                   apk.js:75
 ├─ fs.statSync(filePath)                            apk.js:76   → sizeBytes
-├─ fs.readFileSync(filePath)                        apk.js:78   ← 【整包进内存】
+├─ fs.readFileSync(filePath)                        apk.js:78   ← [whole package into memory]
 ├─ new ZipArchive(buf)                              apk.js:79   → zip.js:13
 │  ├─ _parse()                                      zip.js:20
-│  │  ├─ 尾部倒扫 EOCD（窗口 65557B）               zip.js:23-26
+│  │  ├─ backward scan from tail for EOCD (window 65557B)  zip.js:23-26
 │  │  ├─ total@+10 / cdOffset@+16                   zip.js:29-30
-│  │  └─ 中央目录循环 → entries(Map)                zip.js:32-47
-│  ├─ has('AndroidManifest.xml')                    apk.js:81   （无 → 抛「可能是 .apks/.xapk」）
-│  ├─ read('AndroidManifest.xml')                   apk.js:85   → zip.js:54（inflateRawSync）
-│  └─ （兜底图标时才 read 图片）                    apk.js:43
+│  │  └─ central directory loop → entries(Map)      zip.js:32-47
+│  ├─ has('AndroidManifest.xml')                    apk.js:81   (absent → throws 「可能是 .apks/.xapk」, "may be .apks/.xapk")
+│  ├─ read('AndroidManifest.xml')                   apk.js:85   → zip.js:54 (inflateRawSync)
+│  └─ (images are read only for the icon fallback)  apk.js:43
 ├─ parseAxml(manifestBuf)                           apk.js:86   → axml.js:67
-│  ├─ readStringPool（UTF-8/UTF-16 双分支）         axml.js:88  → 26
-│  ├─ START_ELEMENT + attr×N（20B/个，基准 +16）    axml.js:98-140
-│  └─ 返回 manifest 节点                            axml.js:147
+│  ├─ readStringPool (UTF-8/UTF-16 dual branches)   axml.js:88  → 26
+│  ├─ START_ELEMENT + attr×N (20B each, base +16)   axml.js:98-140
+│  └─ returns the manifest node                     axml.js:147
 ├─ attrValue(manifest,'package', ns=null)           apk.js:88
-├─ new ResTable(zip.read('resources.arsc'))         apk.js:104  → arsc.js:79（try/catch，失败→null）
-│  ├─ 全局字符串池（只取第一个）                    arsc.js:99-100
+├─ new ResTable(zip.read('resources.arsc'))         apk.js:104  → arsc.js:79 (try/catch, failure→null)
+│  ├─ global string pool (only the first is taken)  arsc.js:99-100
 │  ├─ packages[].types: Map<typeId, config[]>       arsc.js:101-103 / 141
-│  └─ resolve(ref, 'string'|'file')                 arsc.js:200 → score() 选 config
-│     ├─ label：  resolve(labelRef,'string')        apk.js:111
-│     ├─ icon：   resolve(iconRef,'file')           apk.js:141
-│     └─ 自适应：iconFromAdaptiveXml → parseAxml → resolve → zip.read   apk.js:51-73
+│  └─ resolve(ref, 'string'|'file')                 arsc.js:200 → score() picks the config
+│     ├─ label:    resolve(labelRef,'string')       apk.js:111
+│     ├─ icon:     resolve(iconRef,'file')          apk.js:141
+│     └─ adaptive: iconFromAdaptiveXml → parseAxml → resolve → zip.read   apk.js:51-73
 ├─ isLauncherActivity(activity|activity-alias)      apk.js:122 → 15
-├─ !icon → pickIconFromZip(zip)                     apk.js:152 → 27（名字+uncompSize 打分）
-├─ abis = zip.names() 里 lib/<abi>/ 去重           apk.js:155
+├─ !icon → pickIconFromZip(zip)                     apk.js:152 → 27 (scored by name+uncompSize)
+├─ abis = lib/<abi>/ from zip.names(), deduplicated apk.js:155
 └─ return { package,label,versionName,versionCode,minSdk,targetSdk,
             launchActivity,abis,iconPng,iconFile }  apk.js:160-174
 
-──────────────────── installer 侧（元信息 → 图标 → ICO → .lnk） ────────────────────
+──────────────────── installer side (metadata → icon → ICO → .lnk) ────────────────────
 
 installer.finishInstall(rt, meta, ...)               installer.js:179
-├─ store.iconPath(pkg) → <ICON_DIR>/<pkg>.png 写盘    installer.js:208-209（内容可能是 WebP！）
+├─ store.iconPath(pkg) → writes <ICON_DIR>/<pkg>.png  installer.js:208-209 (content may be WebP!)
 ├─ iconToIco(meta.iconPng, {decode: ctx.decodeIcon}) installer.js:212 → shortcut.js:109
 │  ├─ ① nativeImage.createFromBuffer → pngToIco     shortcut.js:112-116 → 39
 │  │     └─ resize ×9(16..256) → buildDib → ICONDIR  shortcut.js:13 / 45-72
-│  ├─ ② decodeIcon(raw)（隐藏 BrowserWindow+canvas） main.js:213-229
+│  ├─ ② decodeIcon(raw) (hidden BrowserWindow+canvas) main.js:213-229
 │  │     └─ canvas.toDataURL('image/png') → pngBytesToIco  shortcut.js:83
 │  └─ ③ drawAppIcon(256) → pngBytesToIco            shortcut.js:127-129 → png.js:80
-├─ 写 <ICON_DIR>/<pkg>.ico                           installer.js:214-215
+├─ writes <ICON_DIR>/<pkg>.ico                       installer.js:214-215
 ├─ store.upsertApp(app)                              installer.js:259
 └─ createShortcut(app)                               installer.js:265 / 286
-   ├─ safeFileName(label) → 桌面 / 开始菜单两个路径   installer.js:75 / 88
+   ├─ safeFileName(label) → two paths, desktop / Start menu  installer.js:75 / 88
    └─ writeShortcut({target,args,iconIcoPath,...})   installer.js:292 → shortcut.js:144
-      └─ shell.writeShortcutLink + fs.existsSync 回读 shortcut.js:155-167
+      └─ shell.writeShortcutLink + fs.existsSync read-back shortcut.js:155-167
 ```
 
-## 11.2 内存与耗时画像
+## 11.2 Memory and time profile
 
-| 阶段 | 数据形态 | 峰值开销 |
+| Stage | Data form | Peak cost |
 |---|---|---|
-| `readFileSync`（`apk.js:78`） | 整个 APK 的 Buffer | ≈ 文件大小（500MB APK → 500MB） |
-| `ZipArchive._parse` | 中央目录元信息 `Map` | 每条目 ~100B；1 万条目 ≈ 1MB |
-| `zip.read(manifest)` | inflate 结果 | Manifest 通常几十 KB |
-| `zip.read(resources.arsc)` | inflate 结果 | 几 MB（大厂 App 可 10MB+） |
-| `ResTable._parse` | `packages[].types` 的 Map 树 | 与资源条数成正比，百 MB 级 App 约数 MB~十几 MB |
-| `zip.read(icon)` | 图标原始字节 | 通常 < 1MB（xxxhdpi webp 几十 KB） |
-| 全程 | 旧 Buffer 不会被回收（`zip.buf` 持有） | **解析结束前 APK 全量常驻** |
+| `readFileSync` (`apk.js:78`) | Buffer of the whole APK | ≈ file size (500MB APK → 500MB) |
+| `ZipArchive._parse` | central directory metadata `Map` | ~100B per entry; 10,000 entries ≈ 1MB |
+| `zip.read(manifest)` | inflate result | the Manifest is usually tens of KB |
+| `zip.read(resources.arsc)` | inflate result | a few MB (10MB+ for big-company apps) |
+| `ResTable._parse` | Map tree of `packages[].types` | proportional to the number of resource items; about several MB to a dozen-odd MB for an app in the hundreds of MB |
+| `zip.read(icon)` | raw icon bytes | usually < 1MB (xxxhdpi webp is tens of KB) |
+| Throughout | old Buffers are not reclaimed (held by `zip.buf`) | **the full APK stays resident until parsing ends** |
 
-耗时：正常 APK（50MB 级）≈ 100–300ms，主要花在 `inflateRawSync(resources.arsc)` 和 `ResTable` 的 entry 遍历；`drawAppIcon(256)` 约 10ms 量级（且 `main.js:175` 启动时只算一次缓存）。
+Time: a normal APK (50MB class) ≈ 100–300ms, mostly spent in `inflateRawSync(resources.arsc)` and the entry traversal of `ResTable`; `drawAppIcon(256)` is on the order of 10ms (and `main.js:175` computes it only once at startup and caches it).
 
-## 11.3 最脆弱、最值得重构的地方（按「收益/风险」排序）
+## 11.3 The most fragile places, most worth refactoring (ordered by "benefit/risk")
 
-1. **`parseApk` 整包读内存（`apk.js:78`）——最该先改**
-   现有 `ZipFile` 已经能只读中央目录 + 按需流式读条目，`provision.js:594-595` 就是「>64MB 用 ZipFile」的先例。把 `parseApk` 改成 `new ZipFile(filePath)` 只读 `AndroidManifest.xml` / `resources.arsc` / 图标三样，峰值内存从「文件大小」降到「几 MB」，顺带绕过 2GB Buffer 上限。改动局限在 `apk.js:75-175` + 一个 `finally close()`，`installer.parseBundle` 里也照抄即可（它现在 `installer.js:27` 也是整包 `readFileSync`）。
-   注意 `zip.read` 在两个类上的空值语义不同（`ZipArchive` 返回 null / `ZipFile` 抛错），替换时要补 `has()` 判断。
+1. **`parseApk` reads the whole package into memory (`apk.js:78`) -- the first thing to change**
+   The existing `ZipFile` can already read just the central directory + stream entries on demand, and `provision.js:594-595` is the precedent of "use ZipFile for >64MB". Change `parseApk` to `new ZipFile(filePath)` and read only the three things `AndroidManifest.xml` / `resources.arsc` / the icon; peak memory drops from "the file size" to "a few MB", and it sidesteps the 2GB Buffer limit along the way. The change is confined to `apk.js:75-175` + one `finally close()`, and can simply be copied into `installer.parseBundle` (which currently also does a whole-package `readFileSync` at `installer.js:27`).
+   Note that `zip.read` has different empty-value semantics on the two classes (`ZipArchive` returns null / `ZipFile` throws), so add `has()` checks when replacing.
 
-2. **没有 Zip64（`zip.js:29-30`、`37`、`161-162`、`180`）**
-   条目数 >65535、或单条目 >4GiB、或 EOCD 里 `cdOffset === 0xffffffff` 时：
-   - `ZipArchive`：`zip.js:30` 拿到 `offset = 0xffffffff`，随后 `zip.js:33` 的 `readUInt32LE(offset)` 直接 `RangeError` 冒泡出构造函数（错误信息与「不是有效 ZIP」无关，排查困难）；
-   - `ZipFile`：`cdOffset > eocdAbs` 命中 `zip.js:166-169`，`len` 变负 → 抛「ZIP 中央目录偏移异常」；`total === 0xffff` 时只解析前 65535 条，多余条目**静默丢失**。
-   APK 本身很少 >4GB，但**系统镜像/更新包**（`provision.js` / `updater.js` 用同一套代码）迟早会撞上。修法：EOCD 里发现 `0xffff/0xffffffff` 时定位 Zip64 EOCD（`0x06064b50`）与 Zip64 locator（`0x07064b50`），把 `compSize/uncompSize/localOffset/cdOffset/total` 换成 u64（用 `readBigUInt64LE` 再转 Number，注意 2^53 精度）。
+2. **No Zip64 (`zip.js:29-30`, `37`, `161-162`, `180`)**
+   When the entry count is >65535, or a single entry is >4GiB, or `cdOffset === 0xffffffff` in the EOCD:
+   - `ZipArchive`: `zip.js:30` gets `offset = 0xffffffff`, then `readUInt32LE(offset)` at `zip.js:33` bubbles a `RangeError` straight out of the constructor (the error message has nothing to do with "not a valid ZIP", which makes troubleshooting hard);
+   - `ZipFile`: `cdOffset > eocdAbs` hits `zip.js:166-169`, `len` goes negative → throws 「ZIP 中央目录偏移异常」 ("abnormal ZIP central directory offset"); when `total === 0xffff` only the first 65535 entries are parsed and the extra entries are **silently lost**.
+   APKs themselves are rarely >4GB, but **system images / update packages** (`provision.js` / `updater.js` use the same code) will run into it sooner or later. Fix: on finding `0xffff/0xffffffff` in the EOCD, locate the Zip64 EOCD (`0x06064b50`) and the Zip64 locator (`0x07064b50`), and switch `compSize/uncompSize/localOffset/cdOffset/total` to u64 (use `readBigUInt64LE` then convert to Number, minding the 2^53 precision).
 
-3. **WebP 解码依赖 Electron 的隐藏窗口（`main.js:213-229` + `shortcut.js:120-126`）**
-   APK 图标大量是 WebP，`nativeImage` 解不了，只能开一个 `BrowserWindow` + `canvas` + base64（`raw.toString('base64')` 让内存瞬时 ×1.33，再叠加 data URL 字符串）。三个问题：
-   - 无 GUI / headless / 无 Electron（纯 Node 的 `selftest`、测试）时**静默降级为品牌占位图**，用户看到的是绿色三角而不是真图标；
-   - `executeJavaScript` 的错误没有细分，WebP 解码失败和窗口创建失败都是同一个「没图标」；
-   - 每次调用都走一遍 IPC 式往返，批量安装时是明显的串行瓶颈。
-   建议：内置一个最小 WebP 解码（或至少在 `iconToIco` 里把「占位图」和「真实解码失败」区分开，把原因透出到 `installer` 的 warnings，UI 才能提示「图标无法解析」）。
+3. **WebP decoding depends on a hidden Electron window (`main.js:213-229` + `shortcut.js:120-126`)**
+   APK icons are very often WebP, which `nativeImage` cannot decode, so the only way is to open a `BrowserWindow` + `canvas` + base64 (`raw.toString('base64')` momentarily multiplies memory by ×1.33, plus the data URL string on top). Three problems:
+   - With no GUI / headless / no Electron (plain-Node `selftest`, tests) it **silently degrades to the brand placeholder image**, and the user sees a green triangle instead of the real icon;
+   - Errors from `executeJavaScript` are not differentiated; a WebP decoding failure and a window creation failure are both the same "no icon";
+   - Every call makes an IPC-style round trip, which is an obvious serial bottleneck for batch installs.
+   Suggestion: build in a minimal WebP decoder (or at least, in `iconToIco`, distinguish "placeholder image" from "a real decoding failure" and surface the reason to the warnings of `installer`, so that the UI can say "the icon could not be parsed").
 
-4. **图标抽取的格式白名单太窄（`apk.js:29`、`apk.js:67`）**
-   只认 `.png`/`.webp`。导致：`.jpg`/`.jpeg` 图标、`<adaptive-icon>` 里的 `<inset>`/`<layer-list>`/`<bitmap>` 组合、`drawable` 里的 shape 资源全部落到 `pickIconFromZip` 的启发式兜底，可能抽到启动图/背景图（评分只看 `uncompSize` 和文件名）。建议：候选加 `jpe?g`；对 XML 递归一层取第一个 `<bitmap android:src>`；评分改用 PNG/WebP 头解析出的真实像素尺寸（`png.js` 没有解码器，但读 IHDR/VP8 头是十几行的事）。
+4. **The format whitelist for icon extraction is too narrow (`apk.js:29`, `apk.js:67`)**
+   Only `.png`/`.webp` are recognized. As a result, `.jpg`/`.jpeg` icons, `<inset>`/`<layer-list>`/`<bitmap>` combinations inside `<adaptive-icon>`, and shape resources in `drawable` all fall through to the heuristic fallback `pickIconFromZip`, which may extract a splash image / background image (scoring looks only at `uncompSize` and the filename). Suggestion: add `jpe?g` to the candidates; recurse one level into XML and take the first `<bitmap android:src>`; score by the real pixel dimensions parsed from the PNG/WebP header (`png.js` has no decoder, but reading the IHDR/VP8 header is a matter of a dozen or so lines).
 
-5. **`arsc.js` 的 config 选择是启发式（`arsc.js:65-77`）**
-   `anydpi` 罚 500、`language` 罚 40、`sdkVersion/1000` 都是拍出来的常数；不做 locale 匹配（中文应用可能拿到英文名），不做「按屏幕密度」的精确匹配。并且三种 entry 编码（sparse / offset16 / u32）**没有任何测试**——一旦某个 Android 工具链版本换了编码，表现是「所有图标和名字突然变默认值」，但不会报错（`apk.js:103-105` 的 try/catch 会把它吞成 `res=null`）。
-   建议：给 `ResTable` 加合成字节用例，并把 `score()` 的常数提到显式配置里。
+5. **Config selection in `arsc.js` is heuristic (`arsc.js:65-77`)**
+   `anydpi` penalized 500, `language` penalized 40 and `sdkVersion/1000` are all constants made up off the top of someone's head; there is no locale matching (a Chinese app may get an English name), and no exact matching "by screen density". And the three entry encodings (sparse / offset16 / u32) **have no tests at all** -- once some Android toolchain version changes the encoding, the symptom is "all icons and names suddenly become the default values", but no error is raised (the try/catch at `apk.js:103-105` swallows it into `res=null`).
+   Suggestion: add synthetic byte cases for `ResTable`, and lift the constants of `score()` into explicit configuration.
 
-6. **`attributeStart` 的相对基准没有任何防线（`axml.js:105-106`）**
-   全链最容易被「顺手重构」改坏的一行，且改坏后**不报错、只错位**。建议加一个手写的 20 行最小 AXML 字节用例（string pool + 一个 start element + 两个属性），断言 `attr()` 能取到 `package` 和 `android:label`。
+6. **The relative base of `attributeStart` has no line of defense at all (`axml.js:105-106`)**
+   The line in the whole chain most likely to be broken by a "while I'm at it" refactor, and when broken it **raises no error, only misaligns**. Suggestion: add a hand-written 20-line minimal AXML byte case (string pool + one start element + two attributes) and assert that `attr()` can get `package` and `android:label`.
 
-7. **`assoc.unregisterAssociation` 无条件清空 `.apk` 默认值（`assoc.js:62-63`）**
-   注释承诺的保护不存在，会抹掉用户原有 `.apk` 关联；且整个模块零测试。修法见第 7 节坑点 1。
+7. **`assoc.unregisterAssociation` unconditionally blanks the `.apk` default value (`assoc.js:62-63`)**
+   The protection promised by the comment does not exist, so it wipes the user's original `.apk` association; and the whole module has zero tests. For the fix see pitfall 1 of section 7.
 
-8. **`logfile.rotate` 对非 `*.log` 文件名会先删后 rename（`logfile.js:19-21`）**
-   一个 `bak === file` 的边界就足以丢日志；建议加 `if (bak === file) return false;` 的显式守卫。
+8. **`logfile.rotate` deletes before renaming for non-`*.log` filenames (`logfile.js:19-21`)**
+   A single `bak === file` edge case is enough to lose logs; suggest adding an explicit guard `if (bak === file) return false;`.
 
-9. **两份字符串池解析代码重复（`axml.js:26` / `arsc.js:23`）**
-   逻辑完全相同（含 UTF-8 的两个 varint 长度这个易错点）。建议抽到 `src/core/respool.js`，一处修两处生效。
+9. **The two string pool parsers are duplicated (`axml.js:26` / `arsc.js:23`)**
+   The logic is exactly the same (including the error-prone point of the two varint lengths in UTF-8). Suggest extracting it into `src/core/respool.js`, so that a fix in one place takes effect in both.
 
-10. **散落的死代码/无用导出**（清理成本低，但会误导新接手的人）
-    `quickCheck`（`apk.js:178`，仅测试用）、`trimNow`（`logfile.js:48`，零调用）、`TYPE_REFERENCE` 导出（`arsc.js:233`）、`ICO_SIZES` 导出（`shortcut.js:182`）、`ANDROID_NS` 未使用导入（`apk.js:9`）、`apk.js:38` 的 noop、`shortcut.js:46-48` 两支相同的三元、`arsc.js:92` 读了不用的 `pkgCount`、`apk:parse` IPC 无 UI 消费者（`main.js:756` + `preload.js:10`）。
+10. **Scattered dead code / useless exports** (cheap to clean up, but they mislead newcomers)
+    `quickCheck` (`apk.js:178`, used only by tests), `trimNow` (`logfile.js:48`, zero calls), the `TYPE_REFERENCE` export (`arsc.js:233`), the `ICO_SIZES` export (`shortcut.js:182`), the unused `ANDROID_NS` import (`apk.js:9`), the noop at `apk.js:38`, the ternary with two identical branches at `shortcut.js:46-48`, the `pkgCount` that is read but unused at `arsc.js:92`, and the `apk:parse` IPC with no UI consumer (`main.js:756` + `preload.js:10`).
 
-## 11.4 测试缺口清单（按风险）
+## 11.4 List of test gaps (by risk)
 
-`npm test` 实际执行 `node test/run-tests.js && node test/engine-test.js && node test/auto-test.js`（`package.json:37`），**`test/electron-integration.js` 不在其中**（要手动 `electron test/electron-integration.js`）。
+`npm test` actually runs `node test/run-tests.js && node test/engine-test.js && node test/auto-test.js` (`package.json:37`); **`test/electron-integration.js` is not among them** (you have to run `electron test/electron-integration.js` manually).
 
-| 缺口 | 影响 |
+| Gap | Impact |
 |---|---|
-| AXML / ARSC 无合成字节用例，真实 APK 夹具缺失时整段跳过（`run-tests.js:130-132`） | CI 上 `axml.js`/`arsc.js`/`apk.js` 等于零覆盖 |
-| `arsc.resolve()` 没有任何断言 | 三种 entry 编码 + config 打分全裸奔 |
-| `.apks` / `.xapk`（`installer.parseBundle`）无用例 | 拆分包路径完全靠人肉验证 |
-| `assoc.js` 零覆盖 | 注册表写错/删错无人知 |
-| `pngToIco` / `writeShortcut` 只在 Electron 集成里「能跑通」，不入 `npm test` | `npm test` 绿了不代表 ICO/.lnk 能用 |
-| `logfile.append` 的自动滚动路径未测 | 只测了直接调 `rotate` |
-| `safeFileName` / `cmpVer` 边界未测 | 非法文件名、`1.0` vs `1.0.0` |
-| 无 Zip64 / 超大条目 / 中央目录截断的负例 | 大文件问题只能线上复现 |
+| AXML / ARSC have no synthetic byte cases; the whole block is skipped when the real APK fixture is missing (`run-tests.js:130-132`) | On CI `axml.js`/`arsc.js`/`apk.js` effectively have zero coverage |
+| `arsc.resolve()` has no assertion at all | The three entry encodings + config scoring are completely unprotected |
+| `.apks` / `.xapk` (`installer.parseBundle`) have no cases | The split package path relies entirely on manual verification |
+| `assoc.js` has zero coverage | Nobody knows if the registry is written/deleted wrongly |
+| `pngToIco` / `writeShortcut` only "run through" in the Electron integration and are not part of `npm test` | A green `npm test` does not mean ICO/.lnk work |
+| The automatic rotation path of `logfile.append` is untested | Only direct calls to `rotate` are tested |
+| Edge cases of `safeFileName` / `cmpVer` are untested | Illegal filenames, `1.0` vs `1.0.0` |
+| No negative cases for Zip64 / oversized entries / truncated central directory | Large-file problems can only be reproduced in production |
 
 ---
 
-*本文档为 WIP：行号基于 0.3.4 快照，改动相关文件后请同步更新。*
+*This document is a WIP: line numbers are based on the 0.3.4 snapshot; please update it in sync after changing the related files.*

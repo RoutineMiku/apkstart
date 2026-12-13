@@ -1,107 +1,107 @@
-# 安卓底座方案评估（v0.5.0 分支）
+# Evaluation of Android backend options (v0.5.0 branch)
 
-> 背景：v0.4.3 用的是 Google 原生模拟器 + Qt 窗口，再被嵌进 Electron 窗口。
-> 嵌入这条路有一串先天毛病（黑边、坐标错位、铺不满、Qt 面板方向打架）。
-> 本文记录「换底座」这件事的可行性评估，以及 v0.5.0 实际落地的做法。
+> Background: v0.4.3 used Google's stock emulator + Qt window, which was then embedded into an Electron window.
+> The embedding route has a string of inherent ailments (black borders, coordinate misalignment, not filling the area, fights over the Qt panel orientation).
+> This document records the feasibility evaluation of "changing the backend", and what v0.5.0 actually shipped.
 
-## 结论速览
+## Conclusions at a glance
 
-| 方案 | 性能 | 稳定性 | 分发/合规 | 工作量 | 结论 |
+| Option | Performance | Stability | Distribution/compliance | Effort | Conclusion |
 |------|------|--------|-----------|--------|------|
-| **A. 现有模拟器 + 独立窗口模式** | 中 | 高 | 无问题 | 小 | ✅ **v0.5.0 已落地** |
-| **B. Waydroid + WSL2** | 高 | 中 | 无问题 | 大 | ⚠️ 可做，但有硬门槛 |
-| **C. Waydroid + 轻量 Linux VM** | 高 | 中 | 无问题 | 大 | ⚠️ 同 B，且更重 |
-| **D. 应用宝电脑版** | 高 | 高 | ❌ 闭源 | — | ❌ 不可行 |
-| **E. 微软 WSA** | 高 | — | ❌ 已停止支持 | — | ❌ 不可行 |
-| **F. 换成 FydeOS / PhoenixOS / Bliss OS** | 高 | 中 | 无问题 | 巨大 | ❌ 与产品定位冲突 |
+| **A. Existing emulator + detached window mode** | Medium | High | No issues | Small | ✅ **Shipped in v0.5.0** |
+| **B. Waydroid + WSL2** | High | Medium | No issues | Large | ⚠️ Doable, but has hard requirements |
+| **C. Waydroid + lightweight Linux VM** | High | Medium | No issues | Large | ⚠️ Same as B, and heavier |
+| **D. Tencent MyApp (应用宝) for PC** | High | High | ❌ Closed source | — | ❌ Not feasible |
+| **E. Microsoft WSA** | High | — | ❌ Support discontinued | — | ❌ Not feasible |
+| **F. Switch to FydeOS / PhoenixOS / Bliss OS** | High | Medium | No issues | Huge | ❌ Conflicts with the product positioning |
 
-## A. 独立窗口模式（已落地）
+## A. Detached window mode (shipped)
 
-不再把模拟器窗口 `SetParent` 塞进我们自己的窗口，而是让模拟器开它自己的
-原生窗口，我们只负责「打开应用 → 把那个窗口摆到用户面前」。
+Instead of cramming the emulator window into our own window with `SetParent`, let the emulator open its own
+native window, and we are only responsible for "open the app → put that window in front of the user".
 
-**为什么这比继续修嵌入更好**：嵌入模式下的问题（黑边、坐标错位、点击不
-对应、铺不满）根因都在「我们把一个 Qt/OpenGL 窗口当普通子窗口摆布」。每
-修一个都会引出下一个。独立窗口模式下，画面渲染、输入映射、尺寸自适应全
-部由模拟器自己负责——这些本来就是它的强项。
+**Why this is better than continuing to fix embedding**: the problems in embedded mode (black borders, coordinate misalignment, clicks not
+corresponding, not filling the area) all stem from "we are pushing a Qt/OpenGL window around as if it were an ordinary child window". Fixing
+each one leads to the next. In detached window mode, picture rendering, input mapping and size adaptation are all
+handled by the emulator itself — these are its strengths to begin with.
 
-**已实现**：
-- `display.windowEmbed` 设置项（`embed` / `detached`），UI 里可选。
-- `appwin.openDetached()`：隐藏空壳窗口 → 解除父子关系 → 显示原生窗口 →
-  按面板比例居中摆放。
-- `agent.ps1` 新增 `layout` / `detach` / `perf` 命令；`_detachedMode` 下
-  清理逻辑只做最小动作，不会把用户正在看的窗口当杂物藏掉。
-- 尺寸必须**按面板比例一次给对**：模拟器原生窗口自己锁宽高比，给错比例会
-  被夹回去（给 1280 宽，实际只有 400）。
+**Implemented**:
+- The `display.windowEmbed` setting (`embed` / `detached`), selectable in the UI.
+- `appwin.openDetached()`: hide the empty shell window → remove the parent-child relationship → show the native window →
+  center it according to the panel ratio.
+- New `layout` / `detach` / `perf` commands in `agent.ps1`; under `_detachedMode`
+  the cleanup logic does only the minimum, and will not hide the window the user is looking at as if it were clutter.
+- The size must be **given correctly the first time, according to the panel ratio**: the emulator's native window locks its own aspect ratio, and if you give the wrong ratio it gets
+  clamped back (give a width of 1280 and you actually get only 400).
 
-**实测**（本机 Ryzen 7 8745HS / Win10 26300 / AEHD）：
-红果免费短剧在 `Android Emulator - apkstart:5554` 原生窗口里铺满、
-方向正确、点击对应，无黑边。
+**Measured** (local Ryzen 7 8745HS / Win10 26300 / AEHD):
+Hongguo free short dramas fills the `Android Emulator - apkstart:5554` native window,
+with the correct orientation and accurate clicks, and no black borders.
 
-**代价**：多一个任务栏图标，观感和主窗口不完全统一。
+**Cost**: one extra taskbar icon, and the look is not fully consistent with the main window.
 
-## B / C. Waydroid 路线
+## B / C. The Waydroid route
 
-Waydroid 是 LXC 容器方案（不是虚拟机），复用宿主 Linux 内核直接跑 Android
-框架，图形直接画到 Wayland 上，所以性能明显好于任何模拟器。
+Waydroid is an LXC container solution (not a virtual machine). It reuses the host Linux kernel to run the Android
+framework directly, and draws graphics straight onto Wayland, so its performance is clearly better than any emulator's.
 
-**硬性门槛**（缺一不可）：
+**Hard requirements** (all are mandatory):
 
-1. **需要一个跑得起来的 Linux 内核**，且内核必须编译了 binder / ashmem。
-   - 微软官方 WSL2 内核**默认去掉了** binder，必须自己从
-     `microsoft/WSL2-Linux-Kernel` 编译一个带 `CONFIG_ANDROID_BINDER_IPC`
-     等选项的内核替换进去。
-2. **需要 Wayland 会话**。Waydroid 不跑在 X11 上。
-3. **需要 `/dev/dri/renderD*` GPU 渲染节点**，且**不支持 NVIDIA 专有驱动**。
-4. **需要 Hyper-V / WSL2 基础设施**（若走 WSL2 路线）。
+1. **A working Linux kernel is required**, and the kernel must be compiled with binder / ashmem.
+   - Microsoft's official WSL2 kernel **removes** binder **by default**; you must compile your own kernel from
+     `microsoft/WSL2-Linux-Kernel` with options such as `CONFIG_ANDROID_BINDER_IPC`
+     and substitute it in.
+2. **A Wayland session is required**. Waydroid does not run on X11.
+3. **A `/dev/dri/renderD*` GPU render node is required**, and **the proprietary NVIDIA driver is not supported**.
+4. **The Hyper-V / WSL2 infrastructure is required** (if taking the WSL2 route).
 
-**这台机器的实际状况**：
+**The actual state of this machine**:
 
-| 门槛 | 状态 |
+| Requirement | Status |
 |------|------|
-| `HypervisorPresent` | `False` — Hyper-V 未启用 |
-| WSL | 只有 `wsl.exe` 存根，**没有任何发行版** |
-| AEHD | 运行中（模拟器靠它加速） |
-| GPU | AMD Radeon 780M（符合，非 NVIDIA） |
-| CPU / RAM | 16 线程 / 31.3 GB（充裕） |
+| `HypervisorPresent` | `False` — Hyper-V is not enabled |
+| WSL | Only the `wsl.exe` stub exists, **no distribution at all** |
+| AEHD | Running (the emulator relies on it for acceleration) |
+| GPU | AMD Radeon 780M (qualifies, not NVIDIA) |
+| CPU / RAM | 16 threads / 31.3 GB (ample) |
 
-**关键冲突**：ApkStart 现在靠 **AEHD**（Android Emulator Hypervisor Driver）
-加速。AEHD 和 Hyper-V 是**互斥**的——启用 Hyper-V 后 AEHD 就失效。所以
-Waydroid 不能和现有模拟器底座共存于同一台机器的同一时刻，只能二选一。
+**The key conflict**: ApkStart currently relies on **AEHD** (Android Emulator Hypervisor Driver)
+for acceleration. AEHD and Hyper-V are **mutually exclusive** — once Hyper-V is enabled, AEHD stops working. So
+Waydroid cannot coexist with the existing emulator backend on the same machine at the same time; it has to be one or the other.
 
-**方案 C（轻量 Linux VM）比 B 更重**：要在 Windows 上额外跑一个完整 Linux
-虚拟机（QEMU/VirtualBox/Hyper-V）再在里面装 Waydroid，等于两层虚拟化 +
-一整套 Linux 发行版的分发打包。启动时间、磁盘占用、首次配置复杂度都会远
-超现在的「双击 APK 就能用」。
+**Option C (lightweight Linux VM) is heavier than B**: it means running an additional full Linux
+virtual machine (QEMU/VirtualBox/Hyper-V) on Windows and then installing Waydroid inside it, which amounts to two layers of virtualization +
+packaging and distributing an entire Linux distribution. Startup time, disk usage and first-time setup complexity would all far
+exceed today's "double-click the APK and it works".
 
-**Waydroid 还缺 ARM 兼容**：x86 环境下只能跑 x86 应用，遇到只有 ARM
-`libhoudini`/`libndk` 的应用需要额外装转换层，且转换后性能下降。国内短剧/
-社交类 APK 大量是 arm64-only，这一条对「用户随便丢个 APK 进来」的定位是
-硬伤。
+**Waydroid also lacks ARM compatibility**: in an x86 environment it can only run x86 apps; for apps that only have ARM
+`libhoudini`/`libndk`, an extra translation layer must be installed, and performance drops after translation. Many Chinese short-drama/
+social APKs are arm64-only, and for the positioning of "users can throw in any APK" this is a
+fatal weakness.
 
-## D. 应用宝电脑版
+## D. Tencent MyApp (应用宝) for PC
 
-闭源商业产品，没有公开 API，不能嵌入、不能随我们分发、不能保证长期可用。
-**不可行。**
+A closed-source commercial product with no public API; it cannot be embedded, cannot be distributed with us, and long-term availability cannot be guaranteed.
+**Not feasible.**
 
-## E. 微软 WSA
+## E. Microsoft WSA
 
-微软已于 2025 年 3 月终止支持，官方分发渠道已关闭；且依赖 Hyper-V，会和
-AEHD 冲突。第三方重打包版本存在合规风险。**不可行。**
+Microsoft ended support in March 2025 and the official distribution channel is closed; it also depends on Hyper-V, which would
+conflict with AEHD. Third-party repackaged versions carry compliance risks. **Not feasible.**
 
-## F. 换操作系统（FydeOS / PhoenixOS / Bliss OS）
+## F. Changing the operating system (FydeOS / PhoenixOS / Bliss OS)
 
-这些是**完整操作系统**，不是「Windows 上跑安卓应用」的组件。采用它们等于
-让用户重装系统——和「Windows 上双击 APK 就能用」的定位根本冲突。另外
-PhoenixOS 基本已停止维护。**不作为产品方向。**
+These are **complete operating systems**, not components for "running Android apps on Windows". Adopting them amounts to
+asking users to reinstall their system — which fundamentally conflicts with the positioning of "double-click an APK on Windows and it works". In addition,
+PhoenixOS is essentially no longer maintained. **Not a product direction.**
 
-## 后续建议
+## Next steps
 
-1. **短期**：独立窗口模式（A）已经把最主要的体验问题解决了，先把它打磨好、
-   观察用户反馈。这是收益/成本比最高的一步。
-2. **中期**：`src/core/backends/` 的可插拔底座抽象层已经就位（`Backend` +
-   `CAPS` 能力位），如果将来要接 Waydroid，只需要新增一个 backend 实现，
-   不用动主流程。
-3. **Waydroid 若要真做**，唯一务实的形态是：**独立的安装包 / 独立分支**，
-   明确告知用户「此版本需要启用 Hyper-V，与模拟器版本不能共存」，而不是
-   想着和现有底座无缝切换。
+1. **Short term**: detached window mode (A) has already solved the main experience problems; polish it first and
+   watch user feedback. This is the step with the best benefit-to-cost ratio.
+2. **Medium term**: the pluggable backend abstraction layer in `src/core/backends/` is already in place (`Backend` +
+   `CAPS` capability flags). If Waydroid is to be connected in the future, only a new backend implementation needs to be added,
+   without touching the main flow.
+3. **If Waydroid really is to be done**, the only pragmatic form is a **separate installer / separate branch** that
+   clearly tells users "this version requires Hyper-V to be enabled and cannot coexist with the emulator version", rather than
+   aiming for seamless switching with the existing backend.
