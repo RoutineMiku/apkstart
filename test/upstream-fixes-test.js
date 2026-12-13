@@ -15,6 +15,7 @@ const { EmulatorEngine } = require('../src/core/emulator');
 (async () => {
   assert.strictEqual(cmpVer('0.6.6', '0.6.6-beta'), 1);
   assert.strictEqual(cmpVer('0.6.4', '0.6.4.1'), -1);
+  assert.strictEqual(cmpVer('0.6.6-th.10', '0.6.6-th.9'), 1);
 
   const box = fitWindow({ width: 1140, height: 740 }, { x: 0, y: 0, width: 911, height: 512 }, { minWidth: 900, minHeight: 560, margin: 16 });
   assert(box.width <= 911 && box.height <= 512 && box.minHeight <= box.height);

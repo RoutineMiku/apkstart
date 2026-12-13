@@ -1,7 +1,7 @@
 {
   "name": "apkstart",
   "productName": "ApkStart",
-  "version": "0.6.4.1",
+  "version": "0.6.6-th.1",
   "description": "Lightweight Android app runner for Windows: double-click an APK to install it, and apps run in their own windows with desktop icons",
   "main": "src/main.js",
   "author": "RoutineMiku",

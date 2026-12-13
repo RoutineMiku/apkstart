@@ -46,7 +46,7 @@ function cmpVer(a, b) {
   if (A.pre === B.pre) return 0;
   if (!A.pre) return 1;
   if (!B.pre) return -1;
-  return A.pre < B.pre ? -1 : 1;
+  return A.pre.localeCompare(B.pre, 'en', { numeric: true }) < 0 ? -1 : 1; // th.10 新于 th.9
 }
 
 module.exports = { parseVer, splitVer, cmpVer };

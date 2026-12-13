@@ -191,9 +191,9 @@ node build/zip.js dist/ApkStart-win64-portable ApkStart-win64-portable.zip
 ```
 
 > Shortcut: double-click [`build-exe.bat`](build-exe.bat). It installs the dependencies if they are missing and packs the portable edition in one step.
-> `build-exe.bat full` builds the full edition (needs `build/runtime`). `build-exe.bat setup` is reserved for the `Setup.exe` installer, but see the version note below.
+> `build-exe.bat full` builds the full edition (needs `build/runtime`). `build-exe.bat setup` is reserved for the `Setup.exe` installer; see the version note below.
 
-> **Version numbers.** This fork uses the original version plus a fourth number for the fork's own revision (`0.6.4.1` = the original 0.6.4, revision 1). A four-part number is not strict semver, so `electron-builder` refuses it and the `Setup.exe` installer cannot be built with it. The portable edition is not affected.
+> **Version numbers.** This fork uses `<original version>-th.<fork revision>` (`0.6.6-th.1` = based on the original up to 0.6.6, fork revision 1; only its bug fixes were ported, not all of its new features). This is valid semver, so the `Setup.exe` installer can be built with it; Windows file properties show `0.6.6.1`.
 
 ### Single-file EXE (full runtime inside, no network needed after installing)
 

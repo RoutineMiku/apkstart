@@ -67,11 +67,12 @@ test('三种语言的标题数量一致，译文内部链接没有断链', () =>
   }
 });
 
-test('译文页面可见文字里没有残留中文，且标注 v0.6.4', () => {
+const VER = 'v' + require('../package.json').version;
+test('译文页面可见文字里没有残留中文，且标注当前版本号', () => {
   for (const lang of ['en', 'th']) {
     const visible = stripScript(translated[lang]);
     assert(!/[㐀-鿿]/.test(visible), `${lang} 手册里仍有中文`);
-    assert(visible.includes('v0.6.4'), `${lang} 手册应标注 v0.6.4`);
+    assert(visible.includes(VER), `${lang} 手册应标注 ${VER}`);
   }
   assert(translated.en.includes('<html lang="en">') && translated.th.includes('<html lang="th">'), 'html lang 属性应匹配');
 });
@@ -90,8 +91,8 @@ test('localize 按界面语言选文件：中文 / 泰语 / 其它语言走英�
   assert(manual.localize({ id: 'not-a-topic' }, 'th').file === 'manual.th.html', '未知主题回到目录页');
 });
 
-test('手册正文包含 0.6.4 版本号与声音章节', () => {
-  assert(html.includes('v0.6.4'), '手册应标注 v0.6.4');
+test('手册正文包含当前版本号与声音章节', () => {
+  assert(html.includes(VER), `手册应标注 ${VER}`);
   assert(html.includes('应用没有声音'), '手册应有声音排障章节');
   assert(html.includes('内置使用手册与自动教程'), '手册应说明自动教程');
 });
