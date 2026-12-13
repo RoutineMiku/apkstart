@@ -885,6 +885,7 @@ const UI_TEXT = {
   '数据分区已扩容': 'Data partition expanded',
   '数据已清除': 'Data cleared',
   '数据目录已更新': 'Data folder updated',
+  '读取设置失败': 'Failed to read settings',
   '无效编号': 'Invalid number',
   '无法启动安装环境': 'Cannot start the installation environment',
   '无硬件加速': 'No hardware acceleration',
@@ -3929,7 +3930,7 @@ function bindSettings() {
   $('btnOpenData').addEventListener('click', async () => {
     const info = await api.info();
     const dir = info.runtimeDir || info.dataDir;
-    window.open(`file:///${dir.replace(/\\/g, '/')}`);
+    await api.openPath(dir);
   });
   $('btnBrowseRuntimeDir').addEventListener('click', async () => {
     const info = await api.info();
@@ -3959,7 +3960,7 @@ function bindSettings() {
     $('btnOpenAvdDir').addEventListener('click', async () => {
       const info = await api.dataInfo().catch(() => null);
       const dir = (info && info.avdDir) || (await api.info()).dataDir;
-      window.open(`file:///${String(dir).replace(/\\/g, '/')}`);
+      await api.openPath(String(dir));
     });
   }
 
@@ -4239,13 +4240,20 @@ async function init() {
   bindAndroid();
   bindWelcome();
   applyUiLanguage('en');
-  state.settings = await api.getSettings();
-  applyUiLanguage(state.settings && state.settings.language);
-  await refreshStatus();
-  await refreshApps();
-  refreshAndroid();
-  selfCheck();
-  maybeShowWelcome();
+  // 任何一步抛错都不能把下面的轮询一起跳过，否则界面永久停在初始状态
+  for (let i = 0; i < 3; i += 1) {
+    try { state.settings = await api.getSettings(); break; } catch (e) {
+      if (i === 2) toast({ title: '读取设置失败', body: e.message, type: 'error' });
+      else await new Promise((r) => setTimeout(r, 1000));
+    }
+  }
+  const skip = (e) => console.warn(e);
+  try { applyUiLanguage(state.settings && state.settings.language); } catch (e) { skip(e); }
+  await refreshStatus().catch(skip);
+  await refreshApps().catch(skip);
+  Promise.resolve().then(refreshAndroid).catch(skip);
+  Promise.resolve().then(selfCheck).catch(skip);
+  Promise.resolve().then(maybeShowWelcome).catch(skip);
   setInterval(refreshStatus, 6000);
   setInterval(refreshApps, 15000);
   setInterval(selfCheck, 60000);

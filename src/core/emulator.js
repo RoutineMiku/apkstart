@@ -626,10 +626,17 @@ class EmulatorEngine {
     const bin = path.join(path.dirname(this.locate().emulatorExe), 'bin64');
     const exe = path.join(bin, 'resize2fs.exe');
     if (!fs.existsSync(exe)) throw new Error('缺少 resize2fs.exe');
+    let sizeMB = 0;
+    try { sizeMB = fs.statSync(img).size / 1048576; } catch (_) { /* 取不到就按下限 */ }
+    // 约 1 秒 / 60MB，下限 3 分钟、上限 30 分钟：固定 180s 会把机械盘上的 1TB 扩容中途掐断
+    const timeout = Math.max(180000, Math.min(1800000, Math.round(sizeMB * 1000 / 60)));
     const r = spawnSync(exe, [img], {
-      cwd: bin, windowsHide: true, encoding: 'utf8', timeout: 180000,
+      cwd: bin, windowsHide: true, encoding: 'utf8', timeout,
     });
-    if (r.status !== 0) throw new Error(`resize2fs 失败: ${(r.stderr || '').trim() || r.status}`);
+    if (r.status !== 0) {
+      const why = r.error ? r.error.message : ((r.stderr || '').trim() || `exit ${r.status}`);
+      throw new Error(`resize2fs 失败: ${why}`);
+    }
   }
 
   /** emulator 依赖这些环境变量定位 SDK / AVD；中文路径一律转 8.3 短路径 */
@@ -1235,6 +1242,7 @@ class EmulatorEngine {
       this.proc = null;
     }
 
+    this._adopted = false; // 本进程要自己拉机器了，之前的接管标记作废
     const loc = this.locate();
     if (!loc.emulatorExe) throw new Error('未安装运行时引擎，请先在「运行时」页完成部署');
     const choice = this.imageChoice();
@@ -1538,6 +1546,36 @@ class EmulatorEngine {
 
   running() { return !!(this.proc && !this.proc.killed); }
 
+  /** 接管来的实例没有 spawn 句柄，running() 恒为 false，这里单独记一笔供 isAlive() 使用 */
+  markAdopted() { this._adopted = true; }
+
+  get adopted() { return !!this._adopted; }
+
+  /** 进程活着，或者是接管来的且控制台端口仍有响应 */
+  async isAlive() {
+    if (this.running()) return true;
+    if (!this._adopted) return false;
+    const alive = await this._anyEmulatorPortAlive();
+    if (!alive) this._adopted = false;
+    return alive;
+  }
+
+  _snapshotStamp() {
+    try {
+      const st = fs.statSync(path.join(this._snapshotPath(), 'snapshot.pb'));
+      return { mtimeMs: st.mtimeMs, size: st.size };
+    } catch (_) {
+      return null;
+    }
+  }
+
+  _snapshotUpdated(before) {
+    const after = this._snapshotStamp();
+    if (!after || after.size <= 1024) return false;
+    if (!before) return true;
+    return after.mtimeMs > before.mtimeMs || after.size !== before.size;
+  }
+
   /**
    * 保存 quickboot 快照（下次开机直接恢复内存状态，像 WSA/应用宝的快速启动）。
    *
@@ -1547,10 +1585,17 @@ class EmulatorEngine {
    */
   async saveSnapshotNow(adbPath, { timeout = 45000 } = {}) {
     if (!adbPath) return false;
-    const ok = await this._saveViaAdb(adbPath, { timeout });
-    // emulator 的 save 命令可能在写盘中途就回 OK，这里按文件完整性再确认一次，
-    // 只有 snapshot.pb 真正落盘才算数（否则下次加载会失败并白等几秒）。
-    if (!ok) return false;
+    const before = this._snapshotStamp();
+    const since = Date.now();
+    this._lastSnapshotOutput = '';
+    if (!(await this._saveViaAdb(adbPath, { timeout }))) return false;
+    // issue #162：emulator 拒绝保存时退出码仍是 0，只看 hasSnapshot() 会把旧快照当成这次存好了
+    const freshLog = this._log.filter((x) => x.t >= since).map((x) => x.line).join('\n');
+    if (/snapshots have been disabled|save request is ignored|failed to save snapshot/i.test(`${this._lastSnapshotOutput}\n${freshLog}`)
+        || !this._snapshotUpdated(before)) {
+      this.log('快照保存未被确认：emulator 拒绝或 snapshot.pb 没有更新');
+      return false;
+    }
     return this.hasSnapshot();
   }
 
@@ -1564,7 +1609,7 @@ class EmulatorEngine {
     const arm = (ms) => {
       this._snapTimer = setTimeout(async () => {
         this._snapTimer = null;
-        if (!this.running()) return;
+        if (!(await this.isAlive())) return;
         if (!isIdle()) { arm(15000); return; }
         // 磁盘余量不够写快照（内存大小 + 1GB 余量）就跳过：硬写只会把磁盘写满，
         // 进而让下一次开机直接失败。快照只影响启动速度，不写也不影响数据。
@@ -1574,8 +1619,7 @@ class EmulatorEngine {
           this.log(`跳过快照保存：磁盘剩余 ${(freeMB / 1024).toFixed(1)}GB < 需要 ${(needMB / 1024).toFixed(1)}GB`);
           return;
         }
-        await this.saveSnapshotNow(adbPath).catch(() => false);
-        this._snapSaved = true;
+        this._snapSaved = await this.saveSnapshotNow(adbPath).catch(() => false);
       }, ms);
       if (this._snapTimer.unref) this._snapTimer.unref();
     };
@@ -1628,6 +1672,7 @@ class EmulatorEngine {
     // 关干净了就把启动器句柄丢掉。留着它会让 running() 永远返回 true、
     // start() 以为还能复用（见 start() 里的注释）。
     this.proc = null;
+    this._adopted = false;
     // 进程已退出，这时再作废它可能在退出时自动存的毒快照。顺序很重要：必须放在
     // emu kill + 端口关闭之后，否则它会把刚删的快照又写回来。
     if (!healthy && this.snapshotWorthSaving !== false) {
@@ -1703,7 +1748,10 @@ class EmulatorEngine {
     }
     return new Promise((resolve) => {
       execFile(adbPath, ['-s', this.serial, 'emu', 'avd', 'snapshot', 'save', SNAPSHOT_NAME],
-        { timeout, windowsHide: true }, (err) => resolve(!err));
+        { timeout, windowsHide: true }, (err, stdout, stderr) => {
+          this._lastSnapshotOutput = `${stdout || ''}\n${stderr || ''}`;
+          resolve(!err);
+        });
     });
   }
 

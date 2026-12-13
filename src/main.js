@@ -8,6 +8,7 @@ const fs = require('fs');
 const path = require('path');
 
 const store = require('./core/store');
+const { fitWindow } = require('./core/geometry');
 const { Runtime } = require('./core/engine');
 const { Installer } = require('./core/installer');
 const { packageFromPlayLink } = require('./core/pkgname');
@@ -854,12 +855,26 @@ const MSIX_ACCEL_HINT = '商店版无法自行提权。请手动开启一次：'
 
 // ---------------- 主窗口 ----------------
 
+/** 按主显示器可用区算窗口尺寸：小屏 / 高缩放时写死的尺寸会把底部按钮顶出屏幕 */
+function fitToScreen(width, height, minWidth, minHeight) {
+  return fitWindow({ width, height }, screen.getPrimaryDisplay().workArea, { minWidth, minHeight, margin: 16 });
+}
+
+/** 拔掉副屏 / 改缩放后，把大半跑到屏幕外的窗口拉回来 */
+function clampIntoDisplays(win) {
+  if (!win || win.isDestroyed()) return;
+  const b = win.getBounds();
+  const visible = screen.getAllDisplays().reduce((sum, { workArea: a }) => sum
+    + Math.max(0, Math.min(b.x + b.width, a.x + a.width) - Math.max(b.x, a.x))
+    * Math.max(0, Math.min(b.y + b.height, a.y + a.height) - Math.max(b.y, a.y)), 0);
+  if (visible >= b.width * b.height / 2) return;
+  const { x, y, width, height } = fitWindow(b, screen.getPrimaryDisplay().workArea, { minWidth: 480, minHeight: 360, margin: 16 });
+  win.setBounds({ x, y, width, height });
+}
+
 function createWindow({ show = true } = {}) {
   mainWindow = new BrowserWindow({
-    width: Number(process.env.APKSTART_WIN_W) || 1140,
-    height: Number(process.env.APKSTART_WIN_H) || 740,
-    minWidth: 900,
-    minHeight: 560,
+    ...fitToScreen(Number(process.env.APKSTART_WIN_W) || 1140, Number(process.env.APKSTART_WIN_H) || 740, 900, 560),
     show: false,
     backgroundColor: '#f7f8fa',
     frame: false,
@@ -929,10 +944,7 @@ function openDeviceManager() {
     return;
   }
   deviceWindow = new BrowserWindow({
-    width: 1040,
-    height: 740,
-    minWidth: 780,
-    minHeight: 520,
+    ...fitToScreen(1040, 740, 780, 520),
     show: false,
     backgroundColor: '#f4f7f5',
     autoHideMenuBar: true,
@@ -1098,10 +1110,7 @@ function openManual(payload = {}) {
   try {
     if (!manualWindow || manualWindow.isDestroyed()) {
       manualWindow = new BrowserWindow({
-        width: 1080,
-        height: 780,
-        minWidth: 720,
-        minHeight: 520,
+        ...fitToScreen(1080, 780, 720, 520),
         show: false,
         backgroundColor: '#ffffff',
         autoHideMenuBar: true,
@@ -1876,6 +1885,14 @@ function registerIpc() {
   });
 
   // 选文件夹（用于把运行时/镜像/已装应用挪到非系统盘）
+  // window.open('file:///…') 遇到中文 / # / % 路径会打不开，改走资源管理器
+  ipcMain.handle('shell:openPath', async (_e, p) => {
+    const target = String(p || '');
+    if (!path.isAbsolute(target) || !fs.existsSync(target) || !fs.statSync(target).isDirectory()) return { ok: false };
+    const error = await shell.openPath(target);
+    return { ok: !error, error };
+  });
+
   ipcMain.handle('dialog:openDir', async (_e, defaultPath) => {
     const r = await dialog.showOpenDialog(mainWindow, {
       title: '选择数据存放目录',
@@ -1899,7 +1916,7 @@ function registerIpc() {
         ...a,
         running: running.includes(a.package),
         iconUrl: a.iconPath && fs.existsSync(a.iconPath)
-          ? `file:///${a.iconPath.replace(/\\/g, '/').replace(/ /g, '%20')}`
+          ? require('url').pathToFileURL(a.iconPath).href
           : null,
         shortcutExists: a.shortcutPath ? fs.existsSync(a.shortcutPath) : false,
       }))

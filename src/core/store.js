@@ -249,8 +249,17 @@ function readJson(file, fallback) {
 function writeJson(file, data) {
   ensureDirs();
   const tmp = file + '.tmp';
-  fs.writeFileSync(tmp, JSON.stringify(data, null, 2), 'utf8');
-  fs.renameSync(tmp, file);
+  const text = JSON.stringify(data, null, 2);
+  fs.writeFileSync(tmp, text, 'utf8');
+  // OneDrive / 杀软占用时覆盖式 rename 会报 EPERM/EBUSY：留 .bak、退避重试，最后直接覆盖写
+  try { if (fs.existsSync(file)) fs.copyFileSync(file, file + '.bak'); } catch (_) { /* 备份失败不影响保存 */ }
+  for (let i = 0; i < 4; i += 1) {
+    try { fs.renameSync(tmp, file); return; } catch (_) {
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 8 * (i + 1));
+    }
+  }
+  fs.writeFileSync(file, text, 'utf8');
+  try { fs.rmSync(tmp, { force: true }); } catch (_) { /* ignore */ }
 }
 
 function deepMerge(base, patch) {
