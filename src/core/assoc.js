@@ -65,7 +65,7 @@ try {
  * @param {string} [extraArgs] 开发模式下需要先传应用目录，例如 "\"C:\\path\\apkstart\""
  * @param {{type:string, open:string}} [labels] 资源管理器里显示的文字（按界面语言）
  */
-function registerAssociation(exePath, iconPath, extraArgs, labels = { type: 'Android 应用包', open: '安装到 ApkStart' }) {
+function registerAssociation(exePath, iconPath, extraArgs, labels = { type: 'Android 应用包', open: '安装到 Tigris Droid' }) {
   const icon = iconPath || exePath;
   const command = `"${exePath}" ${extraArgs ? extraArgs + ' ' : ''}"%1"`;
 

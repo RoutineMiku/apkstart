@@ -21,7 +21,7 @@ const { parseApk } = require('./core/apk');
 const { drawAppIcon } = require('./core/png');
 const orientation = require('./core/orientation');
 
-// 品牌 Logo（build/render-logo.js 生成）；缺失时回退到程序化绘制的旧版图标
+// 品牌 Logo（build/build-icons.js 生成）；缺失时回退到程序化绘制的旧版图标
 const LOGO_DIR = path.join(__dirname, 'ui', 'assets');
 const LOGO_FILE = path.join(LOGO_DIR, 'logo.png');
 const APPICON_FILE = path.join(LOGO_DIR, 'appicon.ico');
@@ -920,7 +920,7 @@ function createWindow({ show = true } = {}) {
     if (quitting) return;
     e.preventDefault();
     mainWindow.hide();
-    notify('ApkStart 仍在后台运行', '点击托盘图标可重新打开；右键托盘可退出。');
+    notify('Tigris Droid 仍在后台运行', '点击托盘图标可重新打开；右键托盘可退出。');
   });
 
   if (IS_DEV) mainWindow.webContents.openDevTools({ mode: 'detach' });
@@ -1220,7 +1220,7 @@ async function runAutodebug({ force = false } = {}) {
       if (fresh.length) {
         const text = fresh.map((i) => i.title).join('；');
         send('toast', { type: 'error', message: `自动检测发现新问题：${text}（设置 → 诊断与修复）` });
-        notify('自动检测发现新问题', `${text}。打开 ApkStart 的「设置 → 诊断与修复」可以一键处理。`);
+        notify('自动检测发现新问题', `${text}。打开 Tigris Droid 的「设置 → 诊断与修复」可以一键处理。`);
         appLog(`autodebug new issues: ${fresh.map((i) => i.code).join(',')}`);
       }
     }
@@ -1276,7 +1276,7 @@ function buildTray() {
       ? ((store.getApp(currentAppPkg) || {}).label || currentAppPkg)
       : '';
     const menu = Menu.buildFromTemplate([
-      { label: T('打开 ApkStart', 'Open ApkStart', 'เปิด ApkStart'), click: () => showWindow() },
+      { label: T('打开 Tigris Droid', 'Open Tigris Droid', 'เปิด Tigris Droid'), click: () => showWindow() },
       { label: T('使用手册', 'User guide', 'คู่มือการใช้งาน'), click: () => openManual({ topic: 'overview', reason: 'tray' }) },
       { type: 'separator' },
       ...(apps.length
@@ -1326,9 +1326,9 @@ function buildTray() {
               type: 'question',
               title: T('发现新版本', 'Update available', 'พบเวอร์ชันใหม่'),
               message: T(
-                `ApkStart ${info.tag} 已发布，当前版本 v${app.getVersion()}。现在更新吗？`,
-                `ApkStart ${info.tag} is available (current version: v${app.getVersion()}). Update now?`,
-                `ApkStart ${info.tag} พร้อมให้อัปเดต (เวอร์ชันปัจจุบัน: v${app.getVersion()}) อัปเดตเลยหรือไม่?`,
+                `Tigris Droid ${info.tag} 已发布，当前版本 v${app.getVersion()}。现在更新吗？`,
+                `Tigris Droid ${info.tag} is available (current version: v${app.getVersion()}). Update now?`,
+                `Tigris Droid ${info.tag} พร้อมให้อัปเดต (เวอร์ชันปัจจุบัน: v${app.getVersion()}) อัปเดตเลยหรือไม่?`,
               ),
               detail: lang === 'zh-CN' ? (info.notes || '').slice(0, 600) : T('', 'See the project release page for update notes.', 'ดูบันทึกการอัปเดตได้ที่หน้ารีลีสของโปรเจกต์'),
               buttons: T(['立即更新', '稍后'], ['Update now', 'Later'], ['อัปเดตเลย', 'ไว้ทีหลัง']),
@@ -1337,7 +1337,7 @@ function buildTray() {
             });
             if (r.response === 0) runUpdate();
           } else if (info && !info.hasUpdate) {
-            notify(T('已是最新版本', 'You are up to date', 'เป็นเวอร์ชันล่าสุดแล้ว'), `ApkStart v${app.getVersion()}`);
+            notify(T('已是最新版本', 'You are up to date', 'เป็นเวอร์ชันล่าสุดแล้ว'), `Tigris Droid v${app.getVersion()}`);
           }
         },
       },
@@ -1352,7 +1352,7 @@ function buildTray() {
       },
     ]);
     tray.setContextMenu(menu);
-    tray.setToolTip(T('ApkStart — 安卓应用运行器', 'ApkStart — Android app player', 'ApkStart — โปรแกรมเล่นแอป Android'));
+    tray.setToolTip(T('Tigris Droid — 安卓应用运行器', 'Tigris Droid — Android app player', 'Tigris Droid — โปรแกรมเล่นแอป Android'));
   };
   // Windows 托盘的惯例是单击就打开主窗口（双击当然也可以）。
   // 之前只绑了 double-click，用户单击没反应，会以为托盘图标坏了。
@@ -2947,7 +2947,7 @@ function registerIpc() {
         if (ico) fs.writeFileSync(icoPath, ico);
       }
     }
-    return assoc.registerAssociation(l.target, icoPath, l.args, { type: L('Android 应用包'), open: L('安装到 ApkStart') });
+    return assoc.registerAssociation(l.target, icoPath, l.args, { type: L('Android 应用包'), open: L('安装到 Tigris Droid') });
   });
 
   ipcMain.handle('assoc:unregister', () => assoc.unregisterAssociation());

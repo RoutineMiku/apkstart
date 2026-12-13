@@ -12,17 +12,22 @@
 ; $DESKTOP 走 SHGetFolderPath，能正确跟随桌面的重定向路径；写成幂等操作，
 ; 和 electron-builder 的重复执行也只是覆盖同一个 .lnk。
 !macro customInstall
+  ; 改名前装过的版本会留下 ApkStart.lnk，升级时清掉
+  Delete "$DESKTOP\ApkStart.lnk"
+  Delete "$SMPROGRAMS\ApkStart\ApkStart.lnk"
   DetailPrint "正在创建桌面快捷方式…"
-  CreateShortcut "$DESKTOP\ApkStart.lnk" "$INSTDIR\ApkStart.exe" "" "$INSTDIR\ApkStart.exe" 0 \
-    SW_SHOWNORMAL "" "ApkStart — 在电脑上直接运行安卓应用"
+  CreateShortcut "$DESKTOP\Tigris Droid.lnk" "$INSTDIR\ApkStart.exe" "" "$INSTDIR\ApkStart.exe" 0 \
+    SW_SHOWNORMAL "" "Tigris Droid — 在电脑上直接运行安卓应用"
   CreateDirectory "$SMPROGRAMS\ApkStart"
-  CreateShortcut "$SMPROGRAMS\ApkStart\ApkStart.lnk" "$INSTDIR\ApkStart.exe" "" "$INSTDIR\ApkStart.exe" 0 \
-    SW_SHOWNORMAL "" "ApkStart — 在电脑上直接运行安卓应用"
+  CreateShortcut "$SMPROGRAMS\ApkStart\Tigris Droid.lnk" "$INSTDIR\ApkStart.exe" "" "$INSTDIR\ApkStart.exe" 0 \
+    SW_SHOWNORMAL "" "Tigris Droid — 在电脑上直接运行安卓应用"
 !macroend
 
 !macro customUnInstall
   ; 先删自己写的快捷方式入口（未安装 ApkStart 时也应无残留）
+  Delete "$DESKTOP\Tigris Droid.lnk"
   Delete "$DESKTOP\ApkStart.lnk"
+  Delete "$SMPROGRAMS\ApkStart\Tigris Droid.lnk"
   Delete "$SMPROGRAMS\ApkStart\ApkStart.lnk"
   RMDir "$SMPROGRAMS\ApkStart"
 

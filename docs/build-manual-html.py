@@ -17,15 +17,15 @@ ROOT = os.path.dirname(HERE)
 LANGS = {
     'zh': dict(src='USER-MANUAL.md', html_lang='zh-CN', anchors='slug',
                outs=[os.path.join(HERE, 'ApkStart-用户手册.html'), os.path.join(ROOT, 'src', 'ui', 'manual.html')],
-               title='ApkStart 产品使用手册与问题解决方案', toc='目录',
+               title='Tigris Droid 产品使用手册与问题解决方案', toc='目录',
                search='筛选目录（Ctrl+F 全文搜索）', print='打印 / 存为 PDF'),
     'en': dict(src='USER-MANUAL.en.md', html_lang='en', anchors='number',
                outs=[os.path.join(ROOT, 'src', 'ui', 'manual.en.html')],
-               title='ApkStart User Guide and Troubleshooting', toc='Contents',
+               title='Tigris Droid User Guide and Troubleshooting', toc='Contents',
                search='Filter contents (Ctrl+F searches the full text)', print='Print / Save as PDF'),
     'th': dict(src='USER-MANUAL.th.md', html_lang='th', anchors='number',
                outs=[os.path.join(ROOT, 'src', 'ui', 'manual.th.html')],
-               title='คู่มือการใช้งาน ApkStart และวิธีแก้ปัญหา', toc='สารบัญ',
+               title='คู่มือการใช้งาน Tigris Droid และวิธีแก้ปัญหา', toc='สารบัญ',
                search='กรองสารบัญ (Ctrl+F ค้นหาทั้งเอกสาร)', print='พิมพ์ / บันทึกเป็น PDF'),
 }
 

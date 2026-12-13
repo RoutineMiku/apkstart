@@ -1,8 +1,8 @@
-# ApkStart User Guide and Troubleshooting
+# Tigris Droid User Guide and Troubleshooting
 
 > Version: v0.6.6-th.1 · Platform: Windows 10/11 x64 · Updated: 2026-12-13
 >
-> ApkStart is an Android app runner for Windows: **install Android apps like native Windows software, get a desktop icon, and launch with a double-click.**
+> Tigris Droid is an Android app runner for Windows: **install Android apps like native Windows software, get a desktop icon, and launch with a double-click.**
 > This guide first shows you how to use it, then gives step-by-step fixes organized by "symptom". Every step refers to buttons and menus that actually exist in the app.
 >
 > This is an English translation of the Chinese guide (`USER-MANUAL.md`). If they differ, the Chinese original takes precedence.
@@ -11,7 +11,7 @@
 
 ## Contents
 
-1. [ApkStart in 30 seconds](#s1)
+1. [Tigris Droid in 30 seconds](#s1)
 2. [Installation and first launch](#s2)
 3. [Everyday use](#s3)
 4. [Three core concepts (the key to reading error messages)](#s4)
@@ -33,7 +33,7 @@
 
 ---
 
-## 1. ApkStart in 30 seconds
+## 1. Tigris Droid in 30 seconds
 
 ```
 Desktop icon (real app icon, .lnk)
@@ -82,7 +82,7 @@ Both sources have identical content. Users in China should prefer Gitee:
 
 1. **(Lightweight edition only) Download the runtime**: adb, the Android Emulator and the Android 14 system image, measured at 10+ MB/s from official sources, using 8 connections with chunking and resume. The full and Store editions skip this step.
 2. **Extract the image for the first time**: the xz image is extracted into `%APPDATA%\apkstart\system-images` (about 20 seconds, done once).
-3. **Create `/data` for the first time**: ApkStart generates an ext4 user-data partition with encryption and SELinux labels (the official image only contains a 1 MB placeholder).
+3. **Create `/data` for the first time**: Tigris Droid generates an ext4 user-data partition with encryption and SELinux labels (the official image only contains a 1 MB placeholder).
 4. **Automatic boot**: from then on, opening an app only needs one `am start`. A cold start takes about 23 seconds, and a snapshot hit about 10 seconds.
 
 > A slow first launch is normal; it is a "one-time cost". After that, apps open almost instantly.
@@ -163,7 +163,7 @@ Most "strange problems" come from one of the three things below. Spend a minute 
 
 ### 4.1 Runtime / system image
 
-ApkStart does not emulate an "empty Android". It loads a **complete Android 14 system image** as the base.
+Tigris Droid does not emulate an "empty Android". It loads a **complete Android 14 system image** as the base.
 Since 0.6.3 there is only **one universal image** (Google Play x86_64), and both x86 and ARM apps run on it. The old split into an "AOSP image / compatibility image" no longer exists.
 
 - A missing or corrupt image, or one that is incompatible with old user data → boot failure, stuck at boot, repeated restarts.
@@ -178,7 +178,7 @@ To run fast, the emulator needs CPU virtualization acceleration. On Windows ther
 | **WHPX** | The built-in Windows feature "Windows Hypervisor Platform" (HypervisorPlatform) | When turning this feature on | Yes |
 | **AEHD** | Google's own kernel driver | When installing the driver | No |
 
-**It also runs without acceleration** (pure software emulation, TCG), but startup takes several minutes and the picture may drop frames. That is "slow", not "failed to start". ApkStart falls back automatically and retries with up to 4 parameter sets in the order "renderer → acceleration method → memory / cold boot".
+**It also runs without acceleration** (pure software emulation, TCG), but startup takes several minutes and the picture may drop frames. That is "slow", not "failed to start". Tigris Droid falls back automatically and retries with up to 4 parameter sets in the order "renderer → acceleration method → memory / cold boot".
 
 > Do not treat **VirtualMachinePlatform** (used by WSL2) as the acceleration switch. The emulator needs **HypervisorPlatform**. If you enable only the former, `emulator -accel-check` still reports it as unavailable.
 
@@ -186,7 +186,7 @@ To run fast, the emulator needs CPU virtualization acceleration. On Windows ther
 
 Most Chinese Android apps provide only **ARM native libraries** (arm64-v8a / armeabi-v7a), while the system image is **x86_64**, so a "translation layer" is needed to convert ARM instructions for the x86 CPU. The universal image in 0.6.3 includes a newer `ndk_translation` layer, so installing ARM apps usually needs no setup.
 
-- The first time an ARM app is encountered, if the translation components are not yet in place, ApkStart downloads the compatibility image automatically and restarts the runtime to retry (see 6.3).
+- The first time an ARM app is encountered, if the translation components are not yet in place, Tigris Droid downloads the compatibility image automatically and restarts the runtime to retry (see 6.3).
 - The old image (API 30) has compatibility problems with the newer translation layer (for example ByteDance apps trigger `DoBadTrampoline` SIGABRT); the Android 14 image fixes this.
 
 ---
@@ -249,7 +249,7 @@ Automatic checks and repairs also bring tutorials to you:
 
 **Symptom**: Settings or diagnostics say "No hardware acceleration" or "Hardware acceleration is unavailable"; startup takes several minutes and the picture drops frames.
 
-**First, be clear**: this is usually "slow", not "will not open". ApkStart has already fallen back to software emulation. You only need acceleration if you want smooth performance.
+**First, be clear**: this is usually "slow", not "will not open". Tigris Droid has already fallen back to software emulation. You only need acceleration if you want smooth performance.
 
 **By edition:**
 
@@ -267,7 +267,7 @@ dism /online /enable-feature /featurename:VirtualMachinePlatform /all /norestart
 ```
 
 > Two pitfalls: ① do not enable only VirtualMachinePlatform, which is not the acceleration the emulator needs; ② if VT-x/SVM is off in the BIOS, first enable it as described in 5.1, otherwise turning on the Windows features does nothing.
-> If your graphics driver is more than 3 years old, update it from the vendor's website; ApkStart never installs drivers automatically (installing the wrong one is worse). Some older GPUs / integrated graphics need a compatibility patch; see Settings → Diagnostics & Repair → Drivers · Compatibility patches.
+> If your graphics driver is more than 3 years old, update it from the vendor's website; Tigris Droid never installs drivers automatically (installing the wrong one is worse). Some older GPUs / integrated graphics need a compatibility patch; see Settings → Diagnostics & Repair → Drivers · Compatibility patches.
 
 ---
 
@@ -275,11 +275,11 @@ dism /online /enable-feature /featurename:VirtualMachinePlatform /all /norestart
 
 **Symptom**: an error appears when installing an app. The text usually starts with "Installation failed:" and ends with an `INSTALL_*` error code.
 
-ApkStart translates the original English errors into plain language. Use the table below:
+Tigris Droid translates the original English errors into plain language. Use the table below:
 
 | Error code | Meaning | What to do |
 |---|---|---|
-| `INSTALL_FAILED_NO_MATCHING_ABIS` | The app provides only ARM libraries and the current image has no ARM translation layer | **Usually handled automatically**: ApkStart switches to the compatibility image and retries. See [6.3](#s6-3) |
+| `INSTALL_FAILED_NO_MATCHING_ABIS` | The app provides only ARM libraries and the current image has no ARM translation layer | **Usually handled automatically**: Tigris Droid switches to the compatibility image and retries. See [6.3](#s6-3) |
 | `INSTALL_FAILED_OLDER_SDK` | The app requires a newer Android version | The default image is Android 14 (API 34). Choose Android 16 (API 36) under Settings → Performance & Resources → Android version, download the image of about 1.9 GB, then restart the runtime. The two versions keep separate data |
 | `INSTALL_PARSE_FAILED_NO_CERTIFICATES` | The APK has no valid signature | The APK is damaged or not an official package; get the installer again |
 | `INSTALL_PARSE_FAILED_INCONSISTENT_CERTIFICATES` / `INSTALL_FAILED_UPDATE_INCOMPATIBLE` | The signature differs from the installed version | Uninstall the old version first, then install |
@@ -288,7 +288,7 @@ ApkStart translates the original English errors into plain language. Use the tab
 | `INSTALL_FAILED_INVALID_APK` | The APK is damaged or incomplete | The download may not have finished; download it again |
 | `INSTALL_FAILED_INVALID_URI` | The APK path contains special characters or Chinese characters | Move the APK to a path with English characters only, then install |
 | `INSTALL_FAILED_ALREADY_EXISTS` | An app with the same name but a different signature already exists | Uninstall it first |
-| `INSTALL_FAILED_DEPRECATED_SDK_VERSION` | An app targeting a very old Android version | **Handled automatically**: ApkStart retries with the official bypass option |
+| `INSTALL_FAILED_DEPRECATED_SDK_VERSION` | An app targeting a very old Android version | **Handled automatically**: Tigris Droid retries with the official bypass option |
 | `INSTALL_FAILED_TEST_ONLY` | A test-only package | **Handled automatically**: the test-package option is added and it retries |
 | `INSTALL_FAILED_MISSING_SHARED_LIBRARY` | A required device feature or vendor library does not exist | The app depends on a specific vendor environment that the emulator cannot provide |
 | `INSTALL_FAILED_USER_RESTRICTION` | A system restriction blocks the installation | Restart the runtime and try again |
@@ -305,7 +305,7 @@ ApkStart translates the original English errors into plain language. Use the tab
 
 **Why**: 0.6.3 uses **one universal Android 14 image** that supports both x86 and ARM, with the translation layer built in. Older versions required switching images manually; the "Universal compatibility image (managed automatically)" switch is now **only for compatibility with old configurations and normally needs no manual change**.
 
-**What ApkStart does automatically:**
+**What Tigris Droid does automatically:**
 
 1. If installation reports `NO_MATCHING_ABIS`, it switches to the compatibility image → restarts the runtime → restores the installed apps from the local APK backups → installs again (the log shows "Switching to the compatibility image and restarting the runtime…").
 2. If an app crashes on launch and the log clearly points to the ARM translation layer (such as `DoBadTrampoline`), it automatically switches to the Android 14 compatibility image and retries (the log shows "ARM translation layer crash detected, switching the compatibility image automatically…").
@@ -335,7 +335,7 @@ This was a display bug in an older version: the image file was on disk, but it w
 
 > ⚠️ **Never delete `%USERPROFILE%\.android\adbkey`.** Testing shows that is the opposite of what you want: Android writes a new public key only when the `adb_keys` file does not exist. If you replace the private key, the old public key stored in the system stays in effect and the two never match, so authorization can never succeed.
 
-**Command-line troubleshooting**: ApkStart's adb server runs on **dedicated port 5044** (completely separate from your own 5037):
+**Command-line troubleshooting**: Tigris Droid's adb server runs on **dedicated port 5044** (completely separate from your own 5037):
 
 ```powershell
 $env:ANDROID_ADB_SERVER_PORT = 5044
@@ -372,7 +372,7 @@ Settings → General & Installation → **Reset Android data** (with a second co
 
 ### 6.6 Quick reference for other startup problems
 
-ApkStart has already **handled most of these runtime errors automatically**. The table explains what it did and what else you can do. If the automatic handling does not help, export a diagnostic report as in 5.3.
+Tigris Droid has already **handled most of these runtime errors automatically**. The table explains what it did and what else you can do. If the automatic handling does not help, export a diagnostic report as in 5.3.
 
 | Diagnostic title | Automatic handling | What else you can do |
 |---|---|---|
@@ -382,26 +382,26 @@ ApkStart has already **handled most of these runtime errors automatically**. The
 | Leftover lock files / "Running multiple emulators with the same AVD" | Clears the AVD lock and retries | Make sure no other emulator is using the same runtime |
 | System image missing / damaged / incompatible with old data | Boots again with clean user data | Settings → Runtime: delete the image and download it again |
 | Quick-boot snapshot damaged | Discards the old snapshot and cold-boots | It is rebuilt on the next normal exit; or turn snapshots off |
-| Runtime components deleted / VC++ runtime missing | — | Add ApkStart to your antivirus allowlist and extract again; install the Microsoft VC++ 2015-2022 runtime |
+| Runtime components deleted / VC++ runtime missing | — | Add Tigris Droid to your antivirus allowlist and extract again; install the Microsoft VC++ 2015-2022 runtime |
 | Not enough disk space | — | Move the runtime folder to a drive with enough space; turn off snapshots / reduce the data partition |
-| Path contains Chinese or special characters | Automatically uses a short path | Move ApkStart to a folder with an English-only path (for example `C:\ApkStart`) |
+| Path contains Chinese or special characters | Automatically uses a short path | Move Tigris Droid to a folder with an English-only path (for example `C:\ApkStart`) |
 | CPU lacks an instruction set (AVX/SSE4) | — | Usually only a warning and it still boots; otherwise use a PC that supports VT-x/AVX or an older engine |
 | The current runtime does not accept that GPU mode | Re-selects a usable GPU mode for the engine version | — |
 | Graphics / unknown error | Retries automatically with several parameter sets | Update the graphics driver; or write a compatibility patch; if it still fails, export a diagnostic report |
 
-**Desktop icon shows ApkStart's icon / a blank icon**: Settings → Integration & Files → System integration → **Rebuild shortcuts** (rewrites the desktop and Start menu shortcuts from the current app list, repairing icons and taskbar identity together). If a shortcut was moved and its path no longer works, rebuild it as well.
+**Desktop icon shows Tigris Droid's icon / a blank icon**: Settings → Integration & Files → System integration → **Rebuild shortcuts** (rewrites the desktop and Start menu shortcuts from the current app list, repairing icons and taskbar identity together). If a shortcut was moved and its path no longer works, rebuild it as well.
 
 ---
 
 ### 6.7 An app has no sound / sound is very quiet
 
-**Symptom**: video and notification sounds in an Android app are completely silent; or other Windows programs have sound and only apps inside ApkStart do not.
+**Symptom**: video and notification sounds in an Android app are completely silent; or other Windows programs have sound and only apps inside Tigris Droid do not.
 
-**First, tell them apart**: if the system itself has no sound either, fix Windows audio first. Follow the steps below only if just the apps in ApkStart are silent.
+**First, tell them apart**: if the system itself has no sound either, fix Windows audio first. Follow the steps below only if just the apps in Tigris Droid are silent.
 
-1. **Windows volume and output device**: click the taskbar volume icon and confirm it is not muted and the volume is not 0, and that the output device is the headphones or speakers you are using. Open "Volume mixer" and check whether the ApkStart / Android runtime row is muted separately or set to 0.
+1. **Windows volume and output device**: click the taskbar volume icon and confirm it is not muted and the volume is not 0, and that the output device is the headphones or speakers you are using. Open "Volume mixer" and check whether the Tigris Droid / Android runtime row is muted separately or set to 0.
 2. **In-app volume**: some apps set the media volume to 0 the first time you open them. Turn it up in the app's own settings or with the Android volume keys. Apps such as Bilibili or TikTok may also have turned off autoplay sound inside the app.
-3. **ApkStart's sound switch**: Settings → Performance & Resources → **Android audio** must be ticked. Automatic checks inspect this option; if it was turned off, it is reported under Settings → Diagnostics & Repair and a single click on "Fix" turns it back on. **After changing it you must restart the Android runtime once** (the runtime starts with `-no-audio` only when both sound and microphone are off, and a change while running does not produce sound immediately).
+3. **Tigris Droid's sound switch**: Settings → Performance & Resources → **Android audio** must be ticked. Automatic checks inspect this option; if it was turned off, it is reported under Settings → Diagnostics & Repair and a single click on "Fix" turns it back on. **After changing it you must restart the Android runtime once** (the runtime starts with `-no-audio` only when both sound and microphone are off, and a change while running does not produce sound immediately).
 4. **Windows Audio service**: press `Win+R`, type `services.msc`, find **Windows Audio**, and confirm the status is "Running" and the startup type is "Automatic". If it was disabled, right-click and start it; the automatic checks in 0.6.3 also detect this and notify you. In administrator PowerShell you can run `net start Audiosrv`.
 5. **Bluetooth headphones / multiple output devices**: after switching to Bluetooth headphones, Windows sometimes does not move already-running programs over. Disconnect and reconnect the headphones, or restart the Android runtime once.
 6. **Still no sound**: export a diagnostic report under Settings → Diagnostics & Repair → Export diagnostic report and send it with your feedback. The report includes the sound switch and audio service state, which shows whether the cause is configuration, a system service or the app itself.
@@ -418,7 +418,7 @@ ApkStart has already **handled most of these runtime errors automatically**. The
 
 1. **Path restrictions of the Store (MSIX) edition**: the Store edition is installed in the read-only `C:\Program Files\WindowsApps\...` folder. When the Android runtime starts child processes such as `qemu` from this folder, the child process looks for DLLs by relative path, and container path redirection / environment isolation may interrupt this; when the dependencies cannot be found it exits with `0xC0000135`. This is specific to the Store edition and cannot be fixed by reinstalling VC++.
 2. **The VC++ runtime is really missing**: the Android runtime (Qt6 / qemu) depends on Microsoft VC++ 2015-2022 (x64). If Settings → Diagnostics & Repair clearly reports "VC++ runtime (x64) is missing", that is **a measured missing dll file**, and you can click "Fix" to install it in one click.
-3. **Antivirus quarantined runtime files**: if dll files in the runtime folder were quarantined or deleted, this code is reported as well. Add ApkStart's install folder and the runtime data folder to the antivirus allowlist, then install again.
+3. **Antivirus quarantined runtime files**: if dll files in the runtime folder were quarantined or deleted, this code is reported as well. Add Tigris Droid's install folder and the runtime data folder to the antivirus allowlist, then install again.
 
 **Troubleshoot in order**:
 
@@ -426,11 +426,11 @@ ApkStart has already **handled most of these runtime errors automatically**. The
 
 **Step 2 — No VC++ report but still failing → most likely the Store edition path issue**: this is currently the most likely cause. Try in order:
 
-- quit ApkStart completely (tray icon → Quit) and open it again;
-- check your antivirus "controlled folder access / ransomware protection", add ApkStart to the allowlist and restart;
+- quit Tigris Droid completely (tray icon → Quit) and open it again;
+- check your antivirus "controlled folder access / ransomware protection", add Tigris Droid to the allowlist and restart;
 - if it still fails, use the **portable edition** (`ApkStart-win64-portable` in the GitHub / Gitee Releases), placed in an English-only folder (for example `C:\ApkStart`). The portable edition is not installed under WindowsApps, so it bypasses this restriction directly.
 
-**Step 3 — Getting the exact failing DLL name** (advanced): when reporting a problem, the most valuable thing is to tell the developer exactly which dll is missing. In Event Viewer → Windows Logs → Application, find the `Application Error` for ApkStart / emulator and read the `FaultingModuleName` field; or export a diagnostic report under Settings → Diagnostics & Repair → Export diagnostic report and send it along.
+**Step 3 — Getting the exact failing DLL name** (advanced): when reporting a problem, the most valuable thing is to tell the developer exactly which dll is missing. In Event Viewer → Windows Logs → Application, find the `Application Error` for Tigris Droid / emulator and read the `FaultingModuleName` field; or export a diagnostic report under Settings → Diagnostics & Repair → Export diagnostic report and send it along.
 
 **Step 4 — What if adb also crashes**: if the event log also shows `adb.exe` reporting `0xC0000409`, that is a separate problem (abnormal device connection) and not the direct reason the emulator exited. Handle startup with steps 1–3 first and mention the adb problem separately in your feedback.
 
@@ -442,7 +442,7 @@ ApkStart has already **handled most of these runtime errors automatically**. The
 
 **Symptom**: voice messages, calls, recording or voice scanning in an app stop working, with a message like "No microphone / recording device unavailable".
 
-1. **ApkStart's microphone switch**: Settings → Performance & Resources → **Microphone input (recommended)** must be ticked. It is on by default; if it was turned off, the automatic check reports "Microphone input is turned off in settings" under Settings → Diagnostics & Repair, and clicking "Fix" turns it on and restarts the runtime. **After changing it you must restart the Android runtime once** (the switch decides whether the emulator exposes a recording device to Android).
+1. **Tigris Droid's microphone switch**: Settings → Performance & Resources → **Microphone input (recommended)** must be ticked. It is on by default; if it was turned off, the automatic check reports "Microphone input is turned off in settings" under Settings → Diagnostics & Repair, and clicking "Fix" turns it on and restarts the runtime. **After changing it you must restart the Android runtime once** (the switch decides whether the emulator exposes a recording device to Android).
 2. **Windows microphone permission**: `Settings → Privacy & security → Microphone`. Confirm that both "Let apps access your microphone" and "Let desktop apps access your microphone" are on. Android runs inside a desktop app, so if this is off the system cannot provide the microphone at all.
 3. **Confirm Windows can record**: record a clip with the built-in "Sound Recorder" and confirm the microphone and input device (headset microphone / webcam microphone / standalone microphone) work and are not muted.
 4. **Pick the right input device**: if several microphones are plugged in, set the one you want as the default in Windows "Sound settings → Input". The emulator uses the system default input device.
@@ -456,7 +456,7 @@ ApkStart has already **handled most of these runtime errors automatically**. The
 
 **Symptom**: the PC clearly has a discrete graphics card, yet the app picture stutters or drops frames; or a laptop runs hot and drains the battery and you want to use the integrated GPU to save power.
 
-ApkStart's Android picture uses `-gpu host` for hardware rendering, which really uses the PC's graphics card. Since 0.6.4 all GPUs (NVIDIA / AMD / Intel) prefer host by default, instead of dropping AMD/Intel to software rendering as old versions did, which meant deliberately giving up the GPU. If host crashes on this PC, it automatically falls back to the software backend and use is not affected.
+Tigris Droid's Android picture uses `-gpu host` for hardware rendering, which really uses the PC's graphics card. Since 0.6.4 all GPUs (NVIDIA / AMD / Intel) prefer host by default, instead of dropping AMD/Intel to software rendering as old versions did, which meant deliberately giving up the GPU. If host crashes on this PC, it automatically falls back to the software backend and use is not affected.
 
 **Choosing which GPU to use**: when a PC has both a discrete and an integrated GPU, Windows sometimes assigns the emulator to the integrated one. Settings → Performance & Resources → **GPU preference (discrete / integrated)** lets you choose explicitly:
 

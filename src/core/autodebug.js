@@ -288,7 +288,7 @@ function evaluate(obs) {
       category: 'settings',
       severity: 'warn',
       title: '安卓应用声音已在设置里关闭',
-      hint: '安卓声音开关被关掉了，所以只有 ApkStart 里的应用没声音。点「处理」重新打开，并重启一次运行时即可。',
+      hint: '安卓声音开关被关掉了，所以只有 Tigris Droid 里的应用没声音。点「处理」重新打开，并重启一次运行时即可。',
       fix: 'audio',
     });
   }

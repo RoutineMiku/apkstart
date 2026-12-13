@@ -249,7 +249,7 @@ function embedExeMeta(exe) {
     '--set-file-version', fileVersion(PKG.version),
     '--set-product-version', PKG.version,
     '--set-version-string', 'ProductName', 'ApkStart',
-    '--set-version-string', 'FileDescription', 'ApkStart Android app player',
+    '--set-version-string', 'FileDescription', 'Tigris Droid Android app player',
     '--set-version-string', 'CompanyName', PKG.author || 'RoutineMiku',
     '--set-version-string', 'LegalCopyright', 'Copyright (c) 2026 ApkStart',
     '--set-version-string', 'OriginalFilename', 'ApkStart.exe',
@@ -257,7 +257,7 @@ function embedExeMeta(exe) {
   ];
   try {
     execFileSync(rcedit, args, { stdio: 'pipe', windowsHide: true });
-    console.log(`  exe icon and version info written (${PKG.version}, FileDescription=ApkStart Android app player)`);
+    console.log(`  exe icon and version info written (${PKG.version}, FileDescription=Tigris Droid Android app player)`);
     return true;
   } catch (e) {
     console.warn(`  [!] rcedit failed: ${e.message}`);

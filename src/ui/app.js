@@ -67,9 +67,9 @@ const UI_TEXT = {
   '未连接运行时': 'Runtime not connected',
   '使用手册（含故障解决方案）': 'User guide and troubleshooting',
   '安装完成后会自动生成桌面图标，双击即以独立窗口运行，和普通 Windows 软件一样。': 'A desktop shortcut is created after installation. Double-click it to run the app in its own window, just like a Windows application.',
-  '已注册 .apk 关联时，在资源管理器里双击 APK 也会直接装到 ApkStart。': 'When the .apk file association is enabled, double-click an APK in File Explorer to install it in ApkStart.',
+  '已注册 .apk 关联时，在资源管理器里双击 APK 也会直接装到 Tigris Droid。': 'When the .apk file association is enabled, double-click an APK in File Explorer to install it in Tigris Droid.',
   '正在检查运行时…': 'Checking runtime…',
-  'ApkStart 已就绪': 'ApkStart is ready',
+  'Tigris Droid 已就绪': 'Tigris Droid is ready',
   '松手开始安装': 'Release to start installation',
   '支持单个或多个 .apk 文件': 'Supports one or more .apk files',
   '清除搜索': 'Clear search',
@@ -83,7 +83,7 @@ const UI_TEXT = {
   '安装 Android 到虚拟磁盘': 'Install Android to a virtual disk',
   '稍后再说': 'Maybe later',
   '本机自适应参数': 'Automatic settings for this PC',
-  '内存、核心数、渲染后端、端口、加速方式全部自动选择；启动失败会自动降级重试，不需要手动改。': 'Memory, CPU cores, renderer, ports, and acceleration are selected automatically. If startup fails, ApkStart retries with safer settings.',
+  '内存、核心数、渲染后端、端口、加速方式全部自动选择；启动失败会自动降级重试，不需要手动改。': 'Memory, CPU cores, renderer, ports, and acceleration are selected automatically. If startup fails, Tigris Droid retries with safer settings.',
   '磁盘总占用（运行时 + 安卓数据 + 缓存）': 'Total disk usage (runtime + Android data + cache)',
   '正在统计…': 'Calculating…',
   '清理可回收文件': 'Clean up reclaimable files',
@@ -140,7 +140,7 @@ const UI_TEXT = {
   '高级参数（一般无需修改）': 'Advanced settings (usually no changes needed)',
   '运行时': 'Runtime',
   '运行时与环境': 'Runtime & Environment',
-  'ApkStart 自带运行时（QEMU + Android 14，独立运行）': 'Built-in ApkStart runtime (QEMU + Android 14, runs independently)',
+  'Tigris Droid 自带运行时（QEMU + Android 14，独立运行）': 'Built-in Tigris Droid runtime (QEMU + Android 14, runs independently)',
   'adb 路径': 'ADB path',
   '设备地址': 'Device address',
   '系统镜像（ISO）': 'System image (ISO)',
@@ -232,12 +232,12 @@ const UI_TEXT = {
   '竖屏面板': 'Portrait display',
   '横屏面板': 'Landscape display',
   '原生窗口（默认·推荐）· 模拟器自己开窗口，帧率与缩放最稳': 'Native window (default, recommended) · The emulator opens its own window for smoother rendering and resizing',
-  '嵌入模式 · 安卓画面嵌在 ApkStart 窗口里，标题栏带旋转按钮': 'Embedded mode · Android runs inside the ApkStart window with a rotate button in the title bar',
+  '嵌入模式 · 安卓画面嵌在 Tigris Droid 窗口里，标题栏带旋转按钮': 'Embedded mode · Android runs inside the Tigris Droid window with a rotate button in the title bar',
   '窗口模式下可拖动边框任意缩放；这里调的是 Android 内部渲染尺寸，越小越省性能。': 'In windowed mode, drag the borders to resize. This controls Android’s render resolution; lower values use fewer resources.',
   '资源策略': 'Resource profile',
   '自动模式（默认，无需设置）': 'Automatic mode (default, no setup required)',
   '界面语言': 'Interface language',
-  '选择 ApkStart 界面语言。更改会立即生效；安卓系统语言请在性能设置中单独配置。': 'Choose the ApkStart interface language. Changes apply immediately. Configure Android’s system language separately in Performance settings.',
+  '选择 Tigris Droid 界面语言。更改会立即生效；安卓系统语言请在性能设置中单独配置。': 'Choose the Tigris Droid interface language. Changes apply immediately. Configure Android’s system language separately in Performance settings.',
   '平板排版': 'Tablet layout',
   '更新与关于': 'Updates & About',
   '集成与文件': 'Integration & Files',
@@ -319,7 +319,7 @@ const UI_TEXT = {
   '平滑模式把一小段时间内的滚动合并成一次滑动手势，避免逐格抽搐，也不会每格都拉起一个 adb 进程。': 'Smooth mode combines nearby scroll events into one swipe, avoiding choppy movement and repeated ADB processes.',
   '模拟器原生把左键当成手指点击，按住拖动就是滑动，无需额外设置。': 'The emulator maps the left mouse button to a finger tap; click and drag to swipe. No setup is needed.',
   '模拟器默认把右键也当成一次点击（容易误触）。开启后右键只执行返回，不再触发点击。': 'By default, the emulator treats right-click as a tap, which can cause accidental input. When enabled, right-click only performs Android Back.',
-  '侧键映射需要全局鼠标钩子。钩子只在 ApkStart 应用窗口处于前台时安装，失焦或关闭立即卸载，不会拖慢桌面。': 'Side-button mapping uses a global mouse hook. It is active only while an ApkStart app window is focused and is removed immediately when focus is lost or the window closes.',
+  '侧键映射需要全局鼠标钩子。钩子只在 Tigris Droid 应用窗口处于前台时安装，失焦或关闭立即卸载，不会拖慢桌面。': 'Side-button mapping uses a global mouse hook. It is active only while an Tigris Droid app window is focused and is removed immediately when focus is lost or the window closes.',
   '以上映射只在应用窗口前台生效；切回桌面或关闭窗口后，鼠标行为完全恢复 Windows 原生。': 'These mappings are active only while an app window is focused. Mouse behavior returns to normal when you switch to the desktop or close the window.',
   '把键盘按键映射成安卓触屏点击/滑动。适合用键盘玩手游（WASD 移动、J/K 技能等）。': 'Map keyboard keys to Android taps and swipes. Useful for playing mobile games with a keyboard (WASD movement, J/K skills, and more).',
   '每个应用可以单独配置，右键应用卡片 → 「按键映射」选择预设模板或自定义。': 'Configure each app separately. Right-click its card and choose Key mapping to select a preset or create your own.',
@@ -328,7 +328,7 @@ const UI_TEXT = {
   '关掉后界面切换明显更快，功能不受影响。': 'Disabling animations makes screen transitions noticeably faster without affecting functionality.',
   '系统镜像全机共享一份，应用数据用差分层保存；旧镜像、旧快照、日志和锁文件都可回收。日志超过上限会自动滚动，不会无限增长。': 'The system image is shared; app data is stored in a separate layer. Old images, snapshots, logs, and lock files can be reclaimed. Logs rotate automatically when they reach the size limit.',
   '开机自动启动（默认开启）': 'Start with Windows (enabled by default)',
-  '随 Windows 登录常驻托盘，双击桌面图标秒开应用，无需手动启动。': 'Start in the system tray when you sign in to Windows. Double-click a desktop shortcut to launch an app without opening ApkStart first.',
+  '随 Windows 登录常驻托盘，双击桌面图标秒开应用，无需手动启动。': 'Start in the system tray when you sign in to Windows. Double-click a desktop shortcut to launch an app without opening Tigris Droid first.',
   '安卓系统设置、权限弹窗、日期格式的语言。开机时注入到虚拟机，下次重启运行时生效。中文输入法不受此项影响，单独在下面开关。': 'Language used by Android settings, permission dialogs, and date formats. Applied to the virtual machine at startup; takes effect after restarting the runtime. The Chinese keyboard is controlled separately below.',
   '安卓虚拟机内部的无线网，关掉可省一点 CPU。': 'Wi-Fi inside the Android virtual machine. Turn it off to save some CPU resources.',
   '彻底断网（含移动数据），需要安静时打开。': 'Disconnect all network access, including mobile data.',
@@ -337,7 +337,7 @@ const UI_TEXT = {
   'Windows 搜索能搜到应用名，任务栏也按应用分组': 'Find apps by name in Windows Search; taskbar windows are grouped by app',
   '修改后旧目录里已有的文件会自动搬到新目录；正在运行的文件互通不受影响。': 'Existing files are moved to the new folder automatically. File sharing continues to work during the move.',
   '两侧目录会持续双向同步；在安卓应用里保存到该目录的文件，会出现在本机共享目录中。': 'Both folders stay in sync. Files saved here by Android apps also appear in the shared folder on this PC.',
-  '双击 APK 直接安装到 ApkStart（仅写入当前用户，无需管理员）': 'Double-click an APK to install it in ApkStart (current user only; no administrator access required)',
+  '双击 APK 直接安装到 Tigris Droid（仅写入当前用户，无需管理员）': 'Double-click an APK to install it in Tigris Droid (current user only; no administrator access required)',
   '设置修改后立即生效': 'Settings take effect immediately',
   '打开使用手册（含故障解决方案）': 'Open user guide and troubleshooting',
   '扫码关注公众号': 'Scan to follow our official account',
@@ -355,7 +355,7 @@ const UI_TEXT = {
   '关联 .apk 文件': 'Associate .apk files',
   '运行时数据目录（系统镜像 · 已装应用 · 快照）': 'Runtime data folder (system image · installed apps · snapshots)',
   '安卓数据目录（应用、游戏与快速启动快照）': 'Android data folder (apps, games, and quick-boot snapshots)',
-  '卸载 ApkStart': 'Uninstall ApkStart',
+  '卸载 Tigris Droid': 'Uninstall Tigris Droid',
   '一键卸载': 'Uninstall',
   '检查更新': 'Check for updates',
   '当前版本': 'Current version',
@@ -460,7 +460,7 @@ const UI_TEXT = {
   '文件互通用的本机目录不存在或没有写权限，安卓里保存的文件同步不过去。': 'The local folder used for file sharing does not exist or is not writable. Files saved in Android cannot be synced.',
   '独立窗口已启用': 'Standalone windows enabled',
   '下午好，欢迎回来': 'Good afternoon, welcome back',
-  'ApkStart · 运行时会按需自动准备': 'ApkStart · The runtime is prepared on demand',
+  'Tigris Droid · 运行时会按需自动准备': 'Tigris Droid · The runtime is prepared on demand',
   '已装应用': 'Installed apps',
   '设备 / 端口': 'Device / port',
   '把 APK 拖进窗口就能安装，装完会自动生成桌面图标': 'Drop an APK into the window to install it. A desktop shortcut is created when installation finishes.',
@@ -484,7 +484,7 @@ const UI_TEXT = {
   '均衡 · 4 核 / 4 GB / 720p': 'Balanced · 4 cores / 4 GB / 720p',
   '自动：': 'Automatic: ',
   '把 APK 拖进窗口就能安装，装完会自动生成桌面图标': 'Drop an APK into the window to install it. A desktop shortcut is created when installation finishes.',
-  'ApkStart 用': 'ApkStart uses ',
+  'Tigris Droid 用': 'Tigris Droid uses ',
   '专用 adb 服务端口 ': 'dedicated ADB server port ',
   '（你系统里自己的 adb 是 ': '(your system ADB uses ',
   '），所以命令行里': '), so in the command line',
@@ -499,7 +499,7 @@ const UI_TEXT = {
   '（你系统里自己的 adb 是 5037），所以命令行里': '(your system ADB uses port 5037), so in the command line',
   '看不到这台安卓设备 —— 这是刻意的隔离。想连的话用': 'this Android device is intentionally isolated. To connect, use',
   '再执行 adb。 注意：别对着 5555 端口手动': 'before running ADB. Note: do not manually connect to port 5555',
-  '内存、核心数、渲染后端、端口、加速方式全部自动选择；启动失败会自动降级重试，不需要手动改。': 'Memory, CPU cores, renderer, ports, and acceleration are selected automatically. If startup fails, ApkStart retries with safer settings.',
+  '内存、核心数、渲染后端、端口、加速方式全部自动选择；启动失败会自动降级重试，不需要手动改。': 'Memory, CPU cores, renderer, ports, and acceleration are selected automatically. If startup fails, Tigris Droid retries with safer settings.',
   '随时按': 'Press ',
   '或右键托盘切换；全屏只放大窗口，不改变画面比例，切换不重启应用。': 'or right-click the tray icon to switch. Fullscreen enlarges the window without changing the aspect ratio or restarting the app.',
   '虚拟手机面板的真实方向': 'the actual orientation of the virtual device display',
@@ -530,10 +530,10 @@ const UI_TEXT = {
   '深度裁剪系统后台': 'Trim Android background services',
   '额外禁用 Play 商店、设置向导、打印服务等后台包，只留打开应用必需的环境。若遇到应用提示缺少 Google Play 服务，关掉此开关会自动恢复。': 'Disables background packages such as Play Store, setup wizard, and print services, keeping only what apps need. Turn this off to restore them if an app requires Google Play services.',
   '开机预热（推荐）': 'Warm up at startup (recommended)',
-  '启动 ApkStart 后就在后台把安卓环境引导好（窗口全程隐藏，不会看到模拟器）。之后点任何应用只剩一次「打开」，实测从 20 多秒降到几乎不用等。代价是空闲时常驻约 1GB 内存，关掉后第一次打开应用需要冷启动。': 'ApkStart prepares Android in the background after startup (the emulator window stays hidden). Apps then open almost instantly instead of taking 20+ seconds. This uses about 1 GB of memory while idle; if disabled, the first app launch requires a cold boot.',
+  '启动 Tigris Droid 后就在后台把安卓环境引导好（窗口全程隐藏，不会看到模拟器）。之后点任何应用只剩一次「打开」，实测从 20 多秒降到几乎不用等。代价是空闲时常驻约 1GB 内存，关掉后第一次打开应用需要冷启动。': 'Tigris Droid prepares Android in the background after startup (the emulator window stays hidden). Apps then open almost instantly instead of taking 20+ seconds. This uses about 1 GB of memory while idle; if disabled, the first app launch requires a cold boot.',
   '安卓环境只开机一次并常驻；之后打开应用不再重跑整个系统，只启动该应用并停掉其他应用进程。关掉最后一个窗口会清后台、停放容器，下次点开仍是秒进。': 'Android starts once and stays running. Opening an app starts only that app instead of rebooting the system. Closing the last window cleans up background processes and parks the container.',
-  'ApkStart 只跑自己的运行时：adb / emulator / 系统镜像都由它自己下载和管理， 不探测、不接管、不依赖你电脑上装的任何模拟器（MuMu / 雷电 / 蓝叠 / WSA 都不会被使用）。 这样换机器、别人装没装模拟器、模拟器怎么升级，都不影响这里。': 'ApkStart uses its own runtime and manages its own ADB, emulator, and system image. It does not detect, control, or depend on other emulators installed on your PC (MuMu, LDPlayer, BlueStacks, or WSA).',
-  '由 ApkStart 自己分配（emulator-5554，端口冲突时自动顺延），无需填写。': 'Assigned automatically by ApkStart (emulator-5554; advances if the port is in use). No input is needed.',
+  'Tigris Droid 只跑自己的运行时：adb / emulator / 系统镜像都由它自己下载和管理， 不探测、不接管、不依赖你电脑上装的任何模拟器（MuMu / 雷电 / 蓝叠 / WSA 都不会被使用）。 这样换机器、别人装没装模拟器、模拟器怎么升级，都不影响这里。': 'Tigris Droid uses its own runtime and manages its own ADB, emulator, and system image. It does not detect, control, or depend on other emulators installed on your PC (MuMu, LDPlayer, BlueStacks, or WSA).',
+  '由 Tigris Droid 自己分配（emulator-5554，端口冲突时自动顺延），无需填写。': 'Assigned automatically by Tigris Droid (emulator-5554; advances if the port is in use). No input is needed.',
   '本机：/ · 未知 显卡 · 未知 · emulator 未知；驱动 0 个，本机已生效 0 个。': 'This PC: / · Unknown GPU · Unknown · emulator unknown; 0 drivers, 0 active on this PC.',
   '现在': 'now',
   '用的物理面板方向，由上面那条策略自动写入。 只有在「强制」模式下它才完全由你决定。': 'is the physical display orientation, set automatically by the policy above. You can choose it directly only in forced-orientation mode.',
@@ -597,7 +597,7 @@ const UI_TEXT = {
   '系统镜像（ISO）': 'System image (ISO)',
   '运行时数据目录（系统镜像 · 已装应用 · 快照）': 'Runtime data folder (system image · installed apps · snapshots)',
   '安卓数据目录（应用、游戏与快速启动快照）': 'Android data folder (apps, games, and quick-boot snapshots)',
-  '卸载 ApkStart': 'Uninstall ApkStart',
+  '卸载 Tigris Droid': 'Uninstall Tigris Droid',
   '关联 .apk 文件': 'Associate .apk files',
   '更新与下载源': 'Update and download sources',
   '运行时状态': 'Runtime status',
@@ -629,7 +629,7 @@ const UI_TEXT = {
   '用的物理面板方向，由上面那条策略自动写入。': 'physical display orientation, set automatically by the policy above.',
   '只有在「强制」模式下它才完全由你决定。': 'You can choose it directly only when using a forced orientation.',
   '原生窗口由模拟器直接渲染和排布，拖拽、缩放、旋转都跟手，不会出现黑边或点击错位，': 'Native windows are rendered directly by the emulator for smooth dragging, resizing, and rotation, without black bars or misaligned clicks. ',
-  '代价是多一个任务栏图标（横屏用托盘菜单或 Ctrl+Alt+R）。嵌入模式会把模拟器窗口塞进我们的窗口，': 'The tradeoff is an extra taskbar icon (use the tray menu or Ctrl+Alt+R for landscape). Embedded mode places the emulator inside the ApkStart window, ',
+  '代价是多一个任务栏图标（横屏用托盘菜单或 Ctrl+Alt+R）。嵌入模式会把模拟器窗口塞进我们的窗口，': 'The tradeoff is an extra taskbar icon (use the tray menu or Ctrl+Alt+R for landscape). Embedded mode places the emulator inside the Tigris Droid window, ',
   '观感更统一、自带旋转按钮，但在缩放/旋转/切换应用时容易掉帧并出现黑边。改动在下次打开应用时生效。': 'for a more integrated look and a rotate button, but may cause dropped frames or black bars when resizing, rotating, or switching apps. Changes take effect the next time you open an app.',
   '决定安卓虚拟机吃多少 CPU、画面多细腻。红果/抖音发卡就切「流畅」，只想挂着跑小应用就切「省资源」。改完下一次打开应用生效。': 'Controls Android CPU usage and image quality. Choose Smooth for video or games, or Save resources for lightweight apps running in the background. Changes take effect the next time you open an app.',
   '游戏模式会让安卓虚拟机保持较高 CPU 优先级并减少宿主侧轮询，输入与画面延迟最低；代价是整机其他程序会变慢。没有应用窗口时容器仍会自动降优先级停放。': 'Game mode gives the Android virtual machine higher CPU priority and reduces host polling for lower input and display latency. Other programs may run more slowly. When no app window is open, the container automatically lowers its priority.',
@@ -673,7 +673,7 @@ const UI_TEXT = {
   '（已生效：': '(Applied: ',
   '（已选 ': '(Selected ',
   '，下次启动安卓后生效）': '; takes effect the next time Android starts)',
-  '机器没开「虚拟机监控程序平台」、也不允许装内核驱动时，emulator 走硬件加速会直接失败。这个补丁让 ApkStart 一开始就用软件模拟（-accel off），省掉两轮白等；同时把渲染后端换成 software，避免 GL 初始化失败。': 'If the Windows Hypervisor Platform is disabled and kernel drivers cannot be installed, emulator hardware acceleration fails immediately. This patch starts ApkStart with software emulation (-accel off) to avoid two wasted retries, and switches the renderer to software to prevent GL initialization failures.',
+  '机器没开「虚拟机监控程序平台」、也不允许装内核驱动时，emulator 走硬件加速会直接失败。这个补丁让 Tigris Droid 一开始就用软件模拟（-accel off），省掉两轮白等；同时把渲染后端换成 software，避免 GL 初始化失败。': 'If the Windows Hypervisor Platform is disabled and kernel drivers cannot be installed, emulator hardware acceleration fails immediately. This patch starts Tigris Droid with software emulation (-accel off) to avoid two wasted retries, and switches the renderer to software to prevent GL initialization failures.',
   '未启用硬件加速': 'Hardware acceleration is disabled',
   '当前没有硬件加速': 'Hardware acceleration is unavailable',
   '未安装 emulator点右侧「修复」会自动开启（需要管理员授权，可能要重启一次）；失败时会自动改装 AEHD 驱动。': 'The emulator is not installed. Select Fix on the right to enable hardware acceleration (administrator approval and possibly a restart are required); if that fails, the AEHD driver will be installed instead.',
@@ -685,7 +685,7 @@ const UI_TEXT = {
   '默认：C 盘用户数据目录': 'Default: user data folder on drive C',
   '默认：运行时目录下的 avd 文件夹': 'Default: the avd folder under the runtime directory',
   '打开内置教程': 'Open the built-in tutorial',
-  '虚拟机窗口已打开。按下面 6 步操作一次，之后 ApkStart 会直接从磁盘启动，不再需要镜像。': 'The virtual machine window is open. Follow the 6 steps below once; afterwards ApkStart will boot straight from the disk and no longer needs the image.',
+  '虚拟机窗口已打开。按下面 6 步操作一次，之后 Tigris Droid 会直接从磁盘启动，不再需要镜像。': 'The virtual machine window is open. Follow the 6 steps below once; afterwards Tigris Droid will boot straight from the disk and no longer needs the image.',
   '启动菜单': 'Boot menu',
   '用': 'Use',
   '选到': 'to select',
@@ -703,7 +703,7 @@ const UI_TEXT = {
   '→ 提示格式化时选': '→ when asked to format, select',
   '引导与系统': 'Bootloader & system',
   '；': '; ',
-  '：进度到 100% 后点下面的「我已安装完成」（ApkStart 会自动重启并接管）': ': when progress reaches 100%, click “I have finished installing” below (ApkStart will restart and take over automatically)',
+  '：进度到 100% 后点下面的「我已安装完成」（Tigris Droid 会自动重启并接管）': ': when progress reaches 100%, click “I have finished installing” below (Tigris Droid will restart and take over automatically)',
   '如果之后提示 adb 未连接：在虚拟机窗口按': 'If adb later reports not connected: in the virtual machine window press',
   '进入终端，执行': 'to open a terminal, then run',
   '再按': 'then press',
@@ -782,7 +782,7 @@ const UI_TEXT = {
   '加速未启用': 'Acceleration not enabled',
   '卸载': 'Uninstall',
   '卸载失败': 'Uninstall failed',
-  '卸载程序已启动，ApkStart 即将退出': 'The uninstaller has started; ApkStart is about to exit',
+  '卸载程序已启动，Tigris Droid 即将退出': 'The uninstaller has started; Tigris Droid is about to exit',
   '双击应用卡片即可在独立窗口中运行，右上角可旋转 / 缩放 / 关闭': 'Double-click an app card to run it in its own window; rotate / scale / close from the top right',
   '取消固定': 'Unpin',
   '固定到顶部': 'Pin to top',
@@ -941,13 +941,13 @@ const UI_TEXT = {
   '清除应用数据': 'Clear app data',
   '点「保存并迁移」把旧文件搬过去': 'Click “Save and migrate” to move the old files over',
   '点「立即更新」自动下载安装': 'Click “Update now” to download and install automatically',
-  '现在双击 APK 会直接安装到 ApkStart': 'Double-clicking an APK now installs it straight into ApkStart',
+  '现在双击 APK 会直接安装到 Tigris Droid': 'Double-clicking an APK now installs it straight into Tigris Droid',
   '现在可以直接把 APK 拖进来安装了。': 'You can now drag an APK in to install it.',
   '现在把 APK 拖进窗口，或双击桌面图标即可。': 'Now drag an APK into the window, or double-click a desktop icon.',
   '画面大小已更新': 'Picture size updated',
   '硬件加速已启用': 'Hardware acceleration enabled',
   '硬件加速已经可用': 'Hardware acceleration is already available',
-  '确定卸载 ApkStart？ 将取消 .apk 文件关联并移除程序。此操作不可撤销。': 'Uninstall ApkStart? This removes the .apk file association and the program. This cannot be undone.',
+  '确定卸载 Tigris Droid？ 将取消 .apk 文件关联并移除程序。此操作不可撤销。': 'Uninstall Tigris Droid? This removes the .apk file association and the program. This cannot be undone.',
   '确定重置': 'Confirm reset',
   '立刻把安卓数据分区扩容？': 'Expand the Android data partition now?',
   '系统动画已关闭，界面更快': 'System animations off; the interface is faster',
@@ -974,8 +974,8 @@ const UI_TEXT = {
   '请检查网络后重试': 'Check the network and try again',
   '请稍后再试': 'Please try again later',
   '请等当前应用装完再继续。': 'Wait for the current app to finish installing, then continue.',
-  '请重启 ApkStart 使其生效。旧目录里的 apkstart.avd 可以整体搬到新目录，再删掉旧的。': 'Restart ApkStart to apply this. You can move apkstart.avd from the old folder to the new one as a whole, then delete the old one.',
-  '请重启 ApkStart 使其生效（旧数据不会自动搬移）': 'Restart ApkStart to apply this (old data is not moved automatically)',
+  '请重启 Tigris Droid 使其生效。旧目录里的 apkstart.avd 可以整体搬到新目录，再删掉旧的。': 'Restart Tigris Droid to apply this. You can move apkstart.avd from the old folder to the new one as a whole, then delete the old one.',
+  '请重启 Tigris Droid 使其生效（旧数据不会自动搬移）': 'Restart Tigris Droid to apply this (old data is not moved automatically)',
   '请重启电脑以获得最佳性能': 'Restart the computer for best performance',
   '读不到驱动列表（运行时可能还没部署）': 'Cannot read the driver list (the runtime may not be deployed yet)',
   '读取中…': 'Reading…',
@@ -1039,7 +1039,7 @@ const UI_TEXT = {
   '取消': 'Cancel',
   '开始清理': 'Start cleanup',
   // —— 补译 3：安装失败原因（src/core/adb.js 的 friendlyInstallError）——
-  "安装失败：这个应用只提供 ARM 原生库（多数国产应用如此），当前系统镜像没有 ARM 转译层。ApkStart 会自动切换到内置新版翻译层的兼容镜像并重试。": "Installation failed: this app provides only ARM native libraries (as most Chinese apps do), and the current system image has no ARM translation layer. ApkStart will automatically switch to the compatibility image with the newer translation layer and retry.",
+  "安装失败：这个应用只提供 ARM 原生库（多数国产应用如此），当前系统镜像没有 ARM 转译层。Tigris Droid 会自动切换到内置新版翻译层的兼容镜像并重试。": "Installation failed: this app provides only ARM native libraries (as most Chinese apps do), and the current system image has no ARM translation layer. Tigris Droid will automatically switch to the compatibility image with the newer translation layer and retry.",
   "安装失败：应用要求的 Android 版本高于当前运行时。可到「设置 → 性能与资源 → 安卓版本」选 Android 16（需先下载约 1.9GB 镜像）。": "Installation failed: the app requires a newer Android version than the current runtime. Choose Android 16 under Settings → Performance & Resources → Android version (download the image of about 1.9 GB first).",
   "安装失败：APK 没有有效签名，无法安装。": "Installation failed: the APK has no valid signature and cannot be installed.",
   "安装失败：与已安装版本签名不一致，请先卸载旧版再装。": "Installation failed: the signature differs from the installed version; uninstall the old version first, then install.",
@@ -1049,7 +1049,7 @@ const UI_TEXT = {
   "安装失败：APK 路径含特殊字符，请把文件移到纯英文路径后重试。": "Installation failed: the APK path contains special characters; move the file to an English-only path and try again.",
   "安装失败：已存在同名应用且签名不同，请先卸载。": "Installation failed: an app with the same name but a different signature already exists; uninstall it first.",
   "安装失败：与已安装版本签名不一致，请先卸载旧版。": "Installation failed: the signature differs from the installed version; uninstall the old version first.",
-  "安装失败：这是面向很老 Android 版本的应用（targetSdk 过低），Android 14 默认禁止安装。ApkStart 会自动用官方绕过参数重试。": "Installation failed: this app targets a very old Android version (targetSdk too low), which Android 14 blocks by default. ApkStart will retry automatically with the official bypass option.",
+  "安装失败：这是面向很老 Android 版本的应用（targetSdk 过低），Android 14 默认禁止安装。Tigris Droid 会自动用官方绕过参数重试。": "Installation failed: this app targets a very old Android version (targetSdk too low), which Android 14 blocks by default. Tigris Droid will retry automatically with the official bypass option.",
   "安装失败：这是仅供测试的应用包，已自动加上测试包参数重试。": "Installation failed: this is a test-only package; the test-package option was added automatically and it is being retried.",
   "安装失败：应用依赖的设备特性（如特定厂商库）在当前运行时不存在。": "Installation failed: a device feature the app depends on (such as a specific vendor library) does not exist in the current runtime.",
   "安装失败：系统限制了安装，请重启运行时后重试。": "Installation failed: the system restricted the installation; restart the runtime and try again.",
@@ -1072,7 +1072,7 @@ const UI_TEXT = {
   "开始下载系统镜像": "Started downloading the system image",
   // —— 补译 5：确认框 / 兼容性提示 ——
   "应用数据会一并被清除，桌面快捷方式也会被删除。": "The app’s data will also be cleared and its desktop shortcut removed.",
-  "确定卸载 ApkStart？": "Uninstall ApkStart?",
+  "确定卸载 Tigris Droid？": "Uninstall Tigris Droid?",
   "将取消 .apk 文件关联并移除程序。此操作不可撤销。": "This removes the .apk file association and the program. This cannot be undone.",
   "可到「设置 → 性能与资源 → 安卓版本」选 Android 16。": "You can choose Android 16 under Settings → Performance & Resources → Android version.",
   "应用图标无法解析（可能是特殊格式的自适应图标），快捷方式暂时使用占位图标。": "The app icon could not be parsed (possibly a special adaptive icon format); the shortcut temporarily uses a placeholder icon.",
@@ -1100,7 +1100,7 @@ const UI_PHRASES = [
   [' GB 还没生效：安卓正在用快速启动差量盘，需要「重置安卓数据」后按新容量重建（会清空已装应用）。', ' GB has not taken effect: Android is using a quick-boot overlay. Reset Android data to rebuild it at the new size (installed apps will be removed).'],
   ['。游戏提示「存储空间不足」就把这里调大后点「立即扩容」；能就地扩容时不丢已装应用。', '. If a game reports insufficient storage, increase the size here and select Expand now. In-place expansion preserves installed apps.'],
   ['游戏提示「存储空间不足」就把这里调大后点「立即扩容」；能就地扩容时不丢已装应用。', 'If a game reports insufficient storage, increase the size here and select Expand now. In-place expansion preserves installed apps.'],
-  ['ApkStart 用', 'ApkStart uses '],
+  ['Tigris Droid 用', 'Tigris Droid uses '],
   ['专用 adb 服务端口', 'dedicated ADB server port'],
   ['（你系统里自己的 adb 是 ', '(your system ADB uses port '],
   ['），所以命令行里', '), so in the command line'],
@@ -1108,7 +1108,7 @@ const UI_PHRASES = [
   ['再执行 adb。', ' before running ADB.'],
   ['注意：别对着 5555 端口手动', 'Note: do not manually connect to port 5555'],
   ['，那会在正在运行的应用上弹出 「允许 USB 调试吗」的系统弹窗。', '; this opens an “Allow USB debugging?” dialog over the running app.'],
-  ['内存、核心数、渲染后端、端口、加速方式全部自动选择；启动失败会自动降级重试，不需要手动改。', 'Memory, CPU cores, renderer, ports, and acceleration are selected automatically. If startup fails, ApkStart retries with safer settings.'],
+  ['内存、核心数、渲染后端、端口、加速方式全部自动选择；启动失败会自动降级重试，不需要手动改。', 'Memory, CPU cores, renderer, ports, and acceleration are selected automatically. If startup fails, Tigris Droid retries with safer settings.'],
   ['自动：', 'Automatic: '],
   ['GB 内存', ' GB memory'],
   ['核 · ', ' cores · '],
@@ -1277,7 +1277,7 @@ const BUILTIN_DRIVER_EN = {
   },
   'example-no-hypervisor-tcg': {
     name: 'No hardware acceleration · Use software emulation (example)',
-    description: 'If the Virtual Machine Platform is disabled and kernel drivers cannot be installed, emulator hardware acceleration fails immediately. This patch starts ApkStart with software emulation (-accel off) to avoid two wasted retries, and switches the renderer to software to prevent GL initialization failures.',
+    description: 'If the Virtual Machine Platform is disabled and kernel drivers cannot be installed, emulator hardware acceleration fails immediately. This patch starts Tigris Droid with software emulation (-accel off) to avoid two wasted retries, and switches the renderer to software to prevent GL initialization failures.',
     notes: ['Software emulation is 5–10 times slower than hardware acceleration. If virtualization is available, enable the Virtual Machine Platform in Windows Features.'],
   },
 };
@@ -1298,7 +1298,7 @@ const BUILTIN_DRIVER_TH = {
   },
   'example-no-hypervisor-tcg': {
     name: 'ไม่มีการเร่งความเร็วด้วยฮาร์ดแวร์ · ใช้การจำลองด้วยซอฟต์แวร์โดยตรง (ตัวอย่าง)',
-    description: 'เมื่อเครื่องไม่ได้เปิด Virtual Machine Platform และติดตั้งไดรเวอร์เคอร์เนลไม่ได้ การเร่งความเร็วด้วยฮาร์ดแวร์ของ emulator จะล้มเหลวทันที แพตช์นี้ทำให้ ApkStart ใช้การจำลองด้วยซอฟต์แวร์ (-accel off) ตั้งแต่ต้น ประหยัดการลองซ้ำที่เสียเปล่าสองรอบ พร้อมสลับตัวเรนเดอร์เป็น software เพื่อเลี่ยงการเริ่มต้น GL ล้มเหลว',
+    description: 'เมื่อเครื่องไม่ได้เปิด Virtual Machine Platform และติดตั้งไดรเวอร์เคอร์เนลไม่ได้ การเร่งความเร็วด้วยฮาร์ดแวร์ของ emulator จะล้มเหลวทันที แพตช์นี้ทำให้ Tigris Droid ใช้การจำลองด้วยซอฟต์แวร์ (-accel off) ตั้งแต่ต้น ประหยัดการลองซ้ำที่เสียเปล่าสองรอบ พร้อมสลับตัวเรนเดอร์เป็น software เพื่อเลี่ยงการเริ่มต้น GL ล้มเหลว',
     notes: ['การจำลองด้วยซอฟต์แวร์ช้ากว่าการเร่งความเร็วด้วยฮาร์ดแวร์ 5–10 เท่า หากเปิด virtualization ได้ แนะนำให้เปิด Virtual Machine Platform ใน "Windows Features"'],
   },
 };
@@ -1322,7 +1322,7 @@ function thaiDynamicText(key) {
     [/^下载 (Android \d+) 系统镜像（约 ([\d.]+)GB）…$/, (_m, v, gb) => `กำลังดาวน์โหลดอิมเมจระบบ ${v} (ประมาณ ${gb} GB)…`],
     [/^(.+)（(INSTALL_[A-Z_]+)）$/, (_m, body, code) => `${localizedText(body)} (${code})`],
     [/^安装失败：([^\u3400-\u9fff]+)$/, (_m, raw) => `ติดตั้งไม่สำเร็จ: ${raw}`],
-    [/^(\S+) 检测到模拟器 \/ 转译环境后主动退出（反模拟、反调试或安全校验），属于应用自身限制，不是故障；ApkStart 无法绕过，详见内置手册 6\.3。$/, (_m, p) => `${pk(p)} ตรวจพบอีมูเลเตอร์ / สภาพแวดล้อมการแปลแล้วออกจากการทำงานเอง (การตรวจจับอีมูเลเตอร์ การป้องกันการดีบัก หรือการตรวจสอบความปลอดภัย) นี่เป็นข้อจำกัดของแอปเอง ไม่ใช่ความผิดปกติ ApkStart ข้ามไม่ได้ ดูหัวข้อ 6.3 ในคู่มือในตัว`],
+    [/^(\S+) 检测到模拟器 \/ 转译环境后主动退出（反模拟、反调试或安全校验），属于应用自身限制，不是故障；Tigris Droid 无法绕过，详见内置手册 6\.3。$/, (_m, p) => `${pk(p)} ตรวจพบอีมูเลเตอร์ / สภาพแวดล้อมการแปลแล้วออกจากการทำงานเอง (การตรวจจับอีมูเลเตอร์ การป้องกันการดีบัก หรือการตรวจสอบความปลอดภัย) นี่เป็นข้อจำกัดของแอปเอง ไม่ใช่ความผิดปกติ Tigris Droid ข้ามไม่ได้ ดูหัวข้อ 6.3 ในคู่มือในตัว`],
     [/^(\S+) 启动后崩溃：应用与 ARM 翻译层不兼容（常见于反调试 \/ 反模拟检测或 native hook 冲突）。若运行时尚未启用兼容镜像会自动切换重试一次；已启用仍崩溃则属于应用兼容性限制，不是故障，详见内置手册 6\.3。$/, (_m, p) => `${pk(p)} แครชหลังเปิด: แอปเข้ากันไม่ได้กับเลเยอร์แปล ARM (พบบ่อยกับการตรวจจับการดีบัก/อีมูเลเตอร์ หรือ native hook ชนกัน) ถ้ายังไม่ได้เปิดอิมเมจความเข้ากันได้ ระบบจะสลับและลองใหม่หนึ่งครั้ง ถ้าเปิดแล้วยังแครช ถือเป็นข้อจำกัดความเข้ากันได้ของแอป ไม่ใช่ความผิดปกติ ดูหัวข้อ 6.3 ในคู่มือในตัว`],
     [/^(\S+) 启动后崩溃：缺少设备原生库（应用可能只提供 ARM 版本）。若运行时尚未启用 ARM 翻译层会自动切换兼容镜像重试；已启用仍崩溃多为应用限制，详见内置手册 6\.3。$/, (_m, p) => `${pk(p)} แครชหลังเปิด: ขาดไลบรารีเนทีฟบนอุปกรณ์ (แอปอาจมีเฉพาะรุ่น ARM) ถ้ายังไม่ได้เปิดเลเยอร์แปล ARM ระบบจะสลับไปอิมเมจความเข้ากันได้แล้วลองใหม่ ถ้ายังแครชส่วนมากเป็นข้อจำกัดของแอป ดูหัวข้อ 6.3 ในคู่มือในตัว`],
     [/^(\S+) 启动即崩溃（应用内部异常，可能与模拟器环境或缺少 Google 服务有关）。$/, (_m, p) => `${pk(p)} แครชทันทีที่เปิด (ข้อผิดพลาดภายในแอป อาจเกี่ยวกับสภาพแวดล้อมอีมูเลเตอร์หรือขาดบริการ Google)`],
@@ -1430,9 +1430,9 @@ function localizedTextCore(source) {
     [/^下载 (Android \d+) 系统镜像（约 ([\d.]+)GB）…$/, (_m, v, gb) => `Downloading the ${v} system image (about ${gb} GB)…`],
     [/^(.+)（(INSTALL_[A-Z_]+)）$/, (_m, body, code) => `${localizedText(body)} (${code})`],
     [/^安装失败：([^\u3400-\u9fff]+)$/, (_m, raw) => `Installation failed: ${raw}`],
-    [/^(\S+) 检测到模拟器 \/ 转译环境后主动退出（反模拟、反调试或安全校验），属于应用自身限制，不是故障；ApkStart 无法绕过，详见内置手册 6\.3。$/, (_m, p) => `${pk(p)} detected the emulator / translation environment and exited on its own (anti-emulator, anti-debug or security checks). This is a limit of the app itself, not a fault; ApkStart cannot bypass it. See section 6.3 of the built-in guide.`],
-    [/^(\S+) 启动后崩溃：应用与 ARM 翻译层不兼容（常见于反调试 \/ 反模拟检测或 native hook 冲突）。若运行时尚未启用兼容镜像会自动切换重试一次；已启用仍崩溃则属于应用兼容性限制，不是故障，详见内置手册 6\.3。$/, (_m, p) => `${pk(p)} crashed after launch: the app is not compatible with the ARM translation layer (common with anti-debug / anti-emulator checks or native hook conflicts). If the compatibility image is not enabled yet, ApkStart switches and retries once; if it still crashes with the image enabled, it is an app compatibility limit, not a fault. See section 6.3 of the built-in guide.`],
-    [/^(\S+) 启动后崩溃：缺少设备原生库（应用可能只提供 ARM 版本）。若运行时尚未启用 ARM 翻译层会自动切换兼容镜像重试；已启用仍崩溃多为应用限制，详见内置手册 6\.3。$/, (_m, p) => `${pk(p)} crashed after launch: a native library is missing on the device (the app may only provide an ARM build). If the ARM translation layer is not enabled yet, ApkStart switches to the compatibility image and retries; if it still crashes, it is usually an app limit. See section 6.3 of the built-in guide.`],
+    [/^(\S+) 检测到模拟器 \/ 转译环境后主动退出（反模拟、反调试或安全校验），属于应用自身限制，不是故障；Tigris Droid 无法绕过，详见内置手册 6\.3。$/, (_m, p) => `${pk(p)} detected the emulator / translation environment and exited on its own (anti-emulator, anti-debug or security checks). This is a limit of the app itself, not a fault; Tigris Droid cannot bypass it. See section 6.3 of the built-in guide.`],
+    [/^(\S+) 启动后崩溃：应用与 ARM 翻译层不兼容（常见于反调试 \/ 反模拟检测或 native hook 冲突）。若运行时尚未启用兼容镜像会自动切换重试一次；已启用仍崩溃则属于应用兼容性限制，不是故障，详见内置手册 6\.3。$/, (_m, p) => `${pk(p)} crashed after launch: the app is not compatible with the ARM translation layer (common with anti-debug / anti-emulator checks or native hook conflicts). If the compatibility image is not enabled yet, Tigris Droid switches and retries once; if it still crashes with the image enabled, it is an app compatibility limit, not a fault. See section 6.3 of the built-in guide.`],
+    [/^(\S+) 启动后崩溃：缺少设备原生库（应用可能只提供 ARM 版本）。若运行时尚未启用 ARM 翻译层会自动切换兼容镜像重试；已启用仍崩溃多为应用限制，详见内置手册 6\.3。$/, (_m, p) => `${pk(p)} crashed after launch: a native library is missing on the device (the app may only provide an ARM build). If the ARM translation layer is not enabled yet, Tigris Droid switches to the compatibility image and retries; if it still crashes, it is usually an app limit. See section 6.3 of the built-in guide.`],
     [/^(\S+) 启动即崩溃（应用内部异常，可能与模拟器环境或缺少 Google 服务有关）。$/, (_m, p) => `${pk(p)} crashed right at launch (an internal app exception, possibly related to the emulator environment or missing Google services).`],
     [/^(\S+) 启动失败：系统拒绝了启动请求（权限或签名问题）。$/, (_m, p) => `${pk(p)} failed to start: the system rejected the launch request (a permission or signature problem).`],
     [/^(\S+) 未能启动（进程未存活）$/, (_m, p) => `${pk(p)} could not be started (the process did not stay alive)`],
@@ -2235,7 +2235,7 @@ async function createShortcut(pkg) {
 
 /** 危险操作的确认框：走主进程的原生对话框，标题 / 正文 / 按钮都按界面语言翻译 */
 async function askConfirm({ message, detail = '' }) {
-  const r = await confirmLocalized({ type: 'warning', title: 'ApkStart', message, detail });
+  const r = await confirmLocalized({ type: 'warning', title: 'Tigris Droid', message, detail });
   return !!r && r.response === 1;
 }
 
@@ -3863,7 +3863,7 @@ function bindSettings() {
 
   // 一键卸载 ApkStart 本体（取消 .apk 关联 + 启动卸载程序；便携版手动删除）
   $('btnUninstall').addEventListener('click', async () => {
-    const ok = await askConfirm({ message: '确定卸载 ApkStart？', detail: '将取消 .apk 文件关联并移除程序。此操作不可撤销。' });
+    const ok = await askConfirm({ message: '确定卸载 Tigris Droid？', detail: '将取消 .apk 文件关联并移除程序。此操作不可撤销。' });
     if (!ok) return;
     const btn = $('btnUninstall');
     btn.disabled = true;
@@ -3882,7 +3882,7 @@ function bindSettings() {
       toast({ title: '卸载失败', body: r.error, type: 'error' });
       return;
     }
-    toast({ title: '正在卸载…', body: '卸载程序已启动，ApkStart 即将退出', type: 'ok', sticky: true });
+    toast({ title: '正在卸载…', body: '卸载程序已启动，Tigris Droid 即将退出', type: 'ok', sticky: true });
   });
 
   // ARM 兼容镜像下载（带进度 toast）
@@ -3938,7 +3938,7 @@ function bindSettings() {
     if (!picked) return;
     await api.setSettings({ runtime: { dir: picked } });
     $('setRuntimeDir').value = picked;
-    toast({ title: '数据目录已更新', body: '请重启 ApkStart 使其生效（旧数据不会自动搬移）', type: 'ok', sticky: true });
+    toast({ title: '数据目录已更新', body: '请重启 Tigris Droid 使其生效（旧数据不会自动搬移）', type: 'ok', sticky: true });
   });
 
   // 安卓数据目录（AVD + 快照）：真正吃盘的那块，单独指到别的盘
@@ -3950,7 +3950,7 @@ function bindSettings() {
       $('setAvdDir').value = picked;
       toast({
         title: '安卓数据目录已更新',
-        body: '请重启 ApkStart 使其生效。旧目录里的 apkstart.avd 可以整体搬到新目录，再删掉旧的。',
+        body: '请重启 Tigris Droid 使其生效。旧目录里的 apkstart.avd 可以整体搬到新目录，再删掉旧的。',
         type: 'ok',
         sticky: true,
       });
@@ -3989,7 +3989,7 @@ function bindSettings() {
       const r = await api.assocRegister();
       btn.textContent = '已关联 · 点击取消';
       btn.dataset.on = '1';
-      toast({ title: '.apk 关联已开启', body: r.ok ? '现在双击 APK 会直接安装到 ApkStart' : '', type: r.ok ? 'ok' : 'error' });
+      toast({ title: '.apk 关联已开启', body: r.ok ? '现在双击 APK 会直接安装到 Tigris Droid' : '', type: r.ok ? 'ok' : 'error' });
     }
   });
 }
@@ -4301,7 +4301,7 @@ async function maybeShowWelcome() {
   $('welcomeHi').textContent = `${greetingOf(h)}，欢迎回来`;
   const ver = (startupInfo && startupInfo.version) || (state.status && state.status.version) || '';
   const ready = state.status && state.status.ready;
-  $('welcomeSub').textContent = `ApkStart${ver ? ` v${ver}` : ''} · ${ready ? '运行时就绪，点开即用' : '运行时会按需自动准备'}`;
+  $('welcomeSub').textContent = `Tigris Droid${ver ? ` v${ver}` : ''} · ${ready ? '运行时就绪，点开即用' : '运行时会按需自动准备'}`;
 
   const apps = (state.apps || []).length;
   const dev = $('statusDevice') ? $('statusDevice').textContent.trim() : '';

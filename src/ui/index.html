@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' file: data:; style-src 'self' 'unsafe-inline'; script-src 'self'" />
-<title>ApkStart</title>
+<title>Tigris Droid</title>
 <link rel="stylesheet" href="style.css" />
 <link rel="stylesheet" href="theme.css" />
 </head>
@@ -28,9 +28,9 @@
 <header class="titlebar">
   <div class="brand">
     <div class="logo" aria-hidden="true">
-      <svg viewBox="0 0 48 48" width="22" height="22"><use href="#brandMark"/></svg>
+      <img src="assets/logo-64.png" alt="" draggable="false" />
     </div>
-    <span class="brand-name">ApkStart</span>
+    <span class="brand-name">Tigris Droid</span>
     <span class="brand-tag" id="engineTag">未连接运行时</span>
   </div>
   <div class="titlebar-spacer"></div>
@@ -79,7 +79,7 @@
         </svg>
       </div>
       <h2>把 APK 拖进来就能装</h2>
-      <p>安装完成后会自动生成桌面图标，双击即以独立窗口运行，和普通 Windows 软件一样。<br/>已注册 .apk 关联时，在资源管理器里双击 APK 也会直接装到 ApkStart。</p>
+      <p>安装完成后会自动生成桌面图标，双击即以独立窗口运行，和普通 Windows 软件一样。<br/>已注册 .apk 关联时，在资源管理器里双击 APK 也会直接装到 Tigris Droid。</p>
       <button class="btn primary lg" id="btnInstall2">选择 APK 文件</button>
       <p class="hint" id="emptyHint"></p>
     </div>
@@ -110,7 +110,7 @@
       <div class="welcome-halo"></div>
       <div class="welcome-badge"><svg viewBox="0 0 48 48" width="44" height="44" aria-hidden="true"><use href="#brandMark"/></svg></div>
       <div class="welcome-hi" id="welcomeHi">你好</div>
-      <div class="welcome-sub" id="welcomeSub">ApkStart 已就绪</div>
+      <div class="welcome-sub" id="welcomeSub">Tigris Droid 已就绪</div>
     </div>
     <div class="welcome-body">
       <div class="welcome-stats" id="welcomeStats"></div>
@@ -240,14 +240,14 @@
 
         <div class="setup-guide" id="setupGuide" hidden>
           <h2>安装 Android 到虚拟磁盘</h2>
-          <p class="guide-sub">虚拟机窗口已打开。按下面 6 步操作一次，之后 ApkStart 会直接从磁盘启动，不再需要镜像。</p>
+          <p class="guide-sub">虚拟机窗口已打开。按下面 6 步操作一次，之后 Tigris Droid 会直接从磁盘启动，不再需要镜像。</p>
           <ol class="guide-list">
             <li><b>启动菜单</b>：用 <kbd>↓</kbd> 选到 <code>Installation - Install Android-x86 to harddisk</code>，回车</li>
             <li><b>Choose Partition</b>：选 <code>Create/Modify partitions</code>；询问是否使用 GPT 时选 <code>No</code></li>
             <li><b>cfdisk 分区</b>：<code>New</code> → <code>Primary</code> → 容量直接回车 → <code>Bootable</code> → <code>Write</code> → 输入 <code>yes</code> → <code>Quit</code></li>
             <li><b>格式化</b>：选 <code>vda1</code> → 提示格式化时选 <code>ext4</code> → <code>Yes</code></li>
             <li><b>引导与系统</b>：<code>Install GRUB</code> 选 <code>Yes</code>；<code>Install /system as read-write</code> 选 <code>Yes</code></li>
-            <li><b>完成</b>：进度到 100% 后点下面的「我已安装完成」（ApkStart 会自动重启并接管）</li>
+            <li><b>完成</b>：进度到 100% 后点下面的「我已安装完成」（Tigris Droid 会自动重启并接管）</li>
           </ol>
           <p class="guide-tip">如果之后提示 adb 未连接：在虚拟机窗口按 <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>F1</kbd> 进入终端，执行
             <code>setprop service.adb.tcp.port 5555</code>、<code>stop adbd</code>、<code>start adbd</code>，
@@ -278,13 +278,13 @@
             <option value="ar">العربية</option>
             <option value="id">Bahasa Indonesia</option>
           </select>
-          <span class="sub">选择 ApkStart 界面语言。更改会立即生效；安卓系统语言请在性能设置中单独配置。</span>
+          <span class="sub">选择 Tigris Droid 界面语言。更改会立即生效；安卓系统语言请在性能设置中单独配置。</span>
         </div>
         <div class="field">
           <label>本机自适应参数</label>
           <div class="inline-note" id="autoProfileText">正在检测…</div>
           <span class="sub">内存、核心数、渲染后端、端口、加速方式全部自动选择；启动失败会自动降级重试，不需要手动改。
-            ApkStart 用<b>专用 adb 服务端口 5044</b>（你系统里自己的 adb 是 5037），所以命令行里
+            Tigris Droid 用<b>专用 adb 服务端口 5044</b>（你系统里自己的 adb 是 5037），所以命令行里
             <code>adb devices</code> 看不到这台安卓设备 —— 这是刻意的隔离。想连的话用
             <code>$env:ANDROID_ADB_SERVER_PORT=5044</code> 再执行 adb。
             注意：别对着 5555 端口手动 <code>adb connect</code>，那会在正在运行的应用上弹出
@@ -383,7 +383,7 @@
           <label>窗口承载方式</label>
           <select id="setWindowEmbed">
             <option value="detached">原生窗口（默认·推荐）· 模拟器自己开窗口，帧率与缩放最稳</option>
-            <option value="embed">嵌入模式 · 安卓画面嵌在 ApkStart 窗口里，标题栏带旋转按钮</option>
+            <option value="embed">嵌入模式 · 安卓画面嵌在 Tigris Droid 窗口里，标题栏带旋转按钮</option>
           </select>
           <span class="sub">原生窗口由模拟器直接渲染和排布，拖拽、缩放、旋转都跟手，不会出现黑边或点击错位，
             代价是多一个任务栏图标（横屏用托盘菜单或 Ctrl+Alt+R）。嵌入模式会把模拟器窗口塞进我们的窗口，
@@ -426,7 +426,7 @@
         <div class="field switch-field">
           <div>
             <label>鼠标侧键 · 返回 / 前进（默认关闭）</label>
-            <span class="sub">侧键映射需要全局鼠标钩子。钩子只在 ApkStart 应用窗口处于前台时安装，失焦或关闭立即卸载，不会拖慢桌面。</span>
+            <span class="sub">侧键映射需要全局鼠标钩子。钩子只在 Tigris Droid 应用窗口处于前台时安装，失焦或关闭立即卸载，不会拖慢桌面。</span>
           </div>
           <input type="checkbox" id="setMouseSideButtons" class="switch" />
         </div>
@@ -597,7 +597,7 @@
         <div class="field switch-field">
           <div>
             <label>开机预热（推荐）</label>
-            <span class="sub">启动 ApkStart 后就在后台把安卓环境引导好（窗口全程隐藏，不会看到模拟器）。之后点任何应用只剩一次「打开」，实测从 20 多秒降到几乎不用等。代价是空闲时常驻约 1GB 内存，关掉后第一次打开应用需要冷启动。</span>
+            <span class="sub">启动 Tigris Droid 后就在后台把安卓环境引导好（窗口全程隐藏，不会看到模拟器）。之后点任何应用只剩一次「打开」，实测从 20 多秒降到几乎不用等。代价是空闲时常驻约 1GB 内存，关掉后第一次打开应用需要冷启动。</span>
           </div>
           <input type="checkbox" id="setPrewarm" class="switch" />
         </div>
@@ -737,9 +737,9 @@
         <div class="field">
           <label>运行时</label>
           <div class="row">
-            <input id="setEngineLabel" type="text" readonly value="ApkStart 自带运行时（QEMU + Android 14，独立运行）" />
+            <input id="setEngineLabel" type="text" readonly value="Tigris Droid 自带运行时（QEMU + Android 14，独立运行）" />
           </div>
-          <span class="sub">ApkStart 只跑自己的运行时：adb / emulator / 系统镜像都由它自己下载和管理，
+          <span class="sub">Tigris Droid 只跑自己的运行时：adb / emulator / 系统镜像都由它自己下载和管理，
             不探测、不接管、不依赖你电脑上装的任何模拟器（MuMu / 雷电 / 蓝叠 / WSA 都不会被使用）。
             这样换机器、别人装没装模拟器、模拟器怎么升级，都不影响这里。</span>
         </div>
@@ -749,7 +749,7 @@
         </div>
         <div class="field">
           <label>设备地址</label>
-          <span class="sub" id="deviceAddrNote">由 ApkStart 自己分配（emulator-5554，端口冲突时自动顺延），无需填写。</span>
+          <span class="sub" id="deviceAddrNote">由 Tigris Droid 自己分配（emulator-5554，端口冲突时自动顺延），无需填写。</span>
         </div>
         <div class="field">
           <label>系统镜像（ISO）</label>
@@ -913,7 +913,7 @@
         <div class="field switch-field">
           <div>
             <label>关联 .apk 文件</label>
-            <span class="sub">双击 APK 直接安装到 ApkStart（仅写入当前用户，无需管理员）</span>
+            <span class="sub">双击 APK 直接安装到 Tigris Droid（仅写入当前用户，无需管理员）</span>
           </div>
           <button class="btn ghost sm" id="btnAssoc">检查中…</button>
         </div>
@@ -937,7 +937,7 @@
             磁盘紧张时把它指到另一个盘（如 D:），重启软件后生效；旧目录里的 <code>apkstart.avd</code> 可整体搬过去再删。</span>
         </div>
         <div class="field">
-          <label>卸载 ApkStart</label>
+          <label>卸载 Tigris Droid</label>
           <div class="row">
             <button class="btn ghost sm" id="btnUninstall">一键卸载</button>
             <span class="inline-note">卸载会取消 .apk 关联并移除程序；便携版请按提示手动删除目录。</span>
@@ -966,7 +966,7 @@
         <div class="group-title">关于</div>
         <div class="about-box">
           <div class="about-brand">
-            <img class="about-logo" src="assets/logo.png" alt="ApkStart Logo" draggable="false" />
+            <img class="about-logo" src="assets/logo.png" alt="Tigris Droid Logo" draggable="false" />
           </div>
           <div class="about-qrs">
             <div class="about-qr">
@@ -979,7 +979,7 @@
             </div>
           </div>
           <div class="about-info">
-            <div class="about-name">ApkStart <span class="about-ver" id="aboutVer"></span></div>
+            <div class="about-name">Tigris Droid <span class="about-ver" id="aboutVer"></span></div>
             <p class="note">双击即装的 Windows 安卓应用启动器：APK 安装、桌面快捷方式、独立窗口运行、文件双向互通。</p>
             <div class="about-links">
               <button class="btn ghost sm" id="btnOpenManual">打开使用手册（含故障解决方案）</button>

@@ -194,7 +194,7 @@ function diskVerdict(freeMB, requiredMB) {
     ok: false,
     freeMB: free,
     requiredMB: need,
-    message: `磁盘空间不足：还要约 ${Math.ceil(need / 1024)} GB，但 ApkStart 运行时所在磁盘只剩 ${(free / 1024).toFixed(1)} GB。`
+    message: `磁盘空间不足：还要约 ${Math.ceil(need / 1024)} GB，但 Tigris Droid 运行时所在磁盘只剩 ${(free / 1024).toFixed(1)} GB。`
       + '请在设置里把运行时目录挪到空间更大的分区，或清理后重试。',
   };
 }

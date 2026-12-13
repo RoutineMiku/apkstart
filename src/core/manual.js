@@ -11,7 +11,7 @@
 
 /** 章节 id 与 src/ui/manual.html 的锚点一一对应（由 docs/build-manual-html.py 生成） */
 const TOPICS = Object.freeze({
-  overview: { id: 'overview', anchor: 'apkstart-产品使用手册与问题解决方案', title: '使用手册 · 目录' },
+  overview: { id: 'overview', anchor: 'tigris-droid-产品使用手册与问题解决方案', title: '使用手册 · 目录' },
   accel: { id: 'accel', anchor: '6-1-提示-未启用硬件加速-开机很慢', title: '未启用硬件加速 / 开机很慢' },
   install: { id: 'install', anchor: '6-2-安装失败-install_failed_', title: '安装失败（INSTALL_FAILED_*）' },
   arm: { id: 'arm', anchor: '6-3-系统镜像没有-arm-转译层-arm-应用装不上或闪退', title: 'ARM 转译层 / ARM 应用装不上' },
@@ -164,12 +164,12 @@ const TITLES = Object.freeze({
 function localize(topic, language) {
   const t = topic && TOPICS[topic.id] ? TOPICS[topic.id] : TOPICS.overview;
   if (language === 'zh-CN') {
-    return { lang: 'zh-CN', file: 'manual.html', anchor: t.anchor, title: t.title, windowTitle: `ApkStart 使用手册 · ${t.title}` };
+    return { lang: 'zh-CN', file: 'manual.html', anchor: t.anchor, title: t.title, windowTitle: `Tigris Droid 使用手册 · ${t.title}` };
   }
   const lang = language === 'th' ? 'th' : 'en';
   const section = SECTIONS[t.id];
   const title = TITLES[lang][t.id];
-  const prefix = lang === 'th' ? 'คู่มือ ApkStart' : 'ApkStart User Guide';
+  const prefix = lang === 'th' ? 'คู่มือ Tigris Droid' : 'Tigris Droid User Guide';
   return {
     lang,
     file: `manual.${lang}.html`,

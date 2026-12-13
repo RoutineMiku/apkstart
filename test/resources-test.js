@@ -162,7 +162,7 @@ const GB = 1024 * 1024 * 1024;
     const v = diskVerdict(10 * 1024, 60 * 1024);
     assert.equal(v.ok, false);
     assert.ok(/磁盘空间不足/.test(v.message), v.message);
-    assert.ok(/ApkStart 运行时所在磁盘/.test(v.message), v.message);
+    assert.ok(/Tigris Droid 运行时所在磁盘/.test(v.message), v.message);
   });
 
   test('diskVerdict 读不到剩余空间时不拦', () => {
