@@ -367,4 +367,9 @@ ApkStart 由 **RoutineMiku** 开发维护。
 
 ## 许可证
 
-[MIT](LICENSE)。发行包只含 ApkStart 自身代码与 Electron 运行时，不分发安卓系统镜像、QEMU 二进制或 Google 组件；这些由用户本机首次启动时从官方源按需下载，遵循各自的许可协议。
+[MIT](LICENSE) 只覆盖 ApkStart 自身代码。发行包里还包含什么，取决于版本：
+
+- **轻量便携版**：ApkStart、Electron 运行时和拼音输入法（`assets/PinyinIME.apk`）。不含安卓系统镜像、模拟器和 platform-tools，首次启动时下载（优先原项目发行页的运行时包，否则从 Google 下载）。
+- **完整便携版、`Setup.exe` 和商店版（MSIX）**：以上内容，外加 Google 的 Android 模拟器、platform-tools 和安卓系统镜像。
+
+MIT 不覆盖这些第三方组件，它们各有许可协议（Google 组件适用 Android SDK 条款）。再分发包含这些组件的安装包之前，请先确认相应条款。
