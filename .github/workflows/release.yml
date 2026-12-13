@@ -7,6 +7,9 @@ on:
 
 permissions:
   contents: write
+  # 构建来源证明（artifact attestation）：签名需要 OIDC token，写入需要 attestations
+  id-token: write
+  attestations: write
 
 jobs:
   build:
@@ -94,6 +97,17 @@ jobs:
           }
           if (-not $ok) { Write-Error "上传失败: $zip / $manifest / $appzip"; exit 1 }
           gh release view $tag --json assets --jq '.assets[].name'
+
+      # 为上传的资产生成构建来源证明，用户可用 `gh attestation verify <文件> -R RoutineMiku/apkstart`
+      # 确认文件出自本仓库的 CI，而不是手工上传。失败只告警不阻断，免得连带跳过 Gitee 与完整版。
+      - name: 生成构建来源证明（便携版 + 增量资产）
+        continue-on-error: true
+        uses: actions/attest@v4
+        with:
+          subject-path: |
+            ApkStart-*-win64-portable.zip
+            ApkStart-*-manifest.json
+            ApkStart-*-app.zip
 
       # 同步到 Gitee：国内直连 GitHub 只有几十 KB/s，Gitee 通常能跑几 MB/s。
       # 便携包压紧后约 99.6MB，在 Gitee 单文件上限（100MB）以内，直接放一个整包，
@@ -234,3 +248,11 @@ jobs:
           }
           if (-not $ok) { Write-Error "上传失败: $zip"; exit 1 }
           gh release view $tag --json assets --jq '.assets[] | "\(.name) \(.size)"'
+
+      - name: 生成构建来源证明（完整版 + 运行时整包）
+        continue-on-error: true
+        uses: actions/attest@v4
+        with:
+          subject-path: |
+            dist/release/*Setup.exe
+            ApkStart-runtime-*.zip
