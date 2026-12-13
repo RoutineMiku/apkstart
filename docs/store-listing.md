@@ -1,26 +1,26 @@
-# Microsoft Store 提交材料（ApkStart 0.6.4）
+# Microsoft Store submission materials (ApkStart 0.6.4)
 
-> 这份文件是给 Partner Center 表单直接复制用的。包体、图标、清单由脚本产出，
-> 只有「注册账号 → 预留名称 → 上传 → 送审」必须在网页上人工完成。
+> This file is for copying straight into the Partner Center forms. The package, icons and manifest are produced by scripts;
+> only "register an account → reserve the name → upload → submit for review" must be done manually on the web.
 
 ---
 
-## 1. 基本信息
+## 1. Basic information
 
-| 字段 | 值 |
+| Field | Value |
 |---|---|
 | Product name | `ApkStart` |
-| Category | Developer tools → Utilities & tools（备选：Productivity） |
+| Category | Developer tools → Utilities & tools (alternative: Productivity) |
 | Price | Free |
-| Package | `dist/store/ApkStart_0.6.6.0_x64.msix`（x64，约 1.5 GB） |
-| 支持语言 | 简体中文 / English (United States) |
-| 官网 | https://github.com/RoutineMiku/apkstart |
-| 支持邮箱 | <!-- 填你的邮箱 --> |
-| 隐私政策 | https://github.com/RoutineMiku/apkstart/blob/main/docs/privacy.md（或自建页面） |
+| Package | `dist/store/ApkStart_0.6.6.0_x64.msix` (x64, about 1.5 GB) |
+| Supported languages | 简体中文 (Simplified Chinese) / English (United States) |
+| Website | https://github.com/RoutineMiku/apkstart |
+| Support email | <!-- fill in your email --> |
+| Privacy policy | https://github.com/RoutineMiku/apkstart/blob/main/docs/privacy.md (or a self-hosted page) |
 
-### 本版新增（Partner Center → **What's new in this version**，直接粘贴）
+### New in this version (Partner Center → **What's new in this version**, paste directly)
 
-**中文**
+**Chinese (zh-CN listing text)**
 ```
 0.6.4 更新：
 · App 可用电脑麦克风：修复模拟器配置把录音输入写死为「无」的问题，语音、通话、录音类应用现在能调用 PC 麦克风；设置 → 性能与资源新增「麦克风输入」开关（默认开启）。自动检测能发现麦克风被关并一键恢复；排查步骤见内置手册 6.9 节。
@@ -215,9 +215,9 @@ What's new in 0.6.4:
 
 ---
 
-## 2. 短描述（≤100 字符）
+## 2. Short description (≤100 characters)
 
-**中文**
+**Chinese (zh-CN listing text)**
 ```
 双击 APK 即可在 Windows 上运行安卓应用：独立窗口、桌面图标、运行时内置，装完即用。
 ```
@@ -229,9 +229,9 @@ Run Android apps on Windows by double-clicking an APK. Each app gets its own win
 
 ---
 
-## 3. 详细描述（≤10,000 字符）
+## 3. Detailed description (≤10,000 characters)
 
-**中文**
+**Chinese (zh-CN listing text)**
 
 ```
 ApkStart 把安卓应用变成 Windows 上"能被安装和打开"的普通软件。
@@ -282,7 +282,7 @@ Android 运行时，额外占用为零。
 · 本应用不收集个人数据，不含广告，不含内购。
 ```
 
-**English**（可选，若只提交中文可留空）
+**English** (optional; can be left empty if submitting Chinese only)
 
 ```
 ApkStart turns Android apps into regular Windows software you can install and open.
@@ -316,7 +316,7 @@ First launch expands the bundled system image to %USERPROFILE%\ApkStart\data
 
 ---
 
-## 4. 功能列表（Features，每条 ≤200 字符，最多 20 条）
+## 4. Feature list (Features, ≤200 characters each, at most 20) — Chinese (zh-CN listing text)
 
 1. 双击 .apk 自动安装，无需打开模拟器界面
 2. 每个应用生成独立桌面图标与开始菜单快捷方式
@@ -331,34 +331,34 @@ First launch expands the bundled system image to %USERPROFILE%\ApkStart\data
 
 ---
 
-## 5. 截图（至少 1 张，建议 4 张）
+## 5. Screenshots (at least 1, 4 recommended)
 
-要求：PNG，**1366×768 或更大**，单张 ≤50 MB，最多 10 张。
+Requirements: PNG, **1366×768 or larger**, ≤50 MB each, at most 10.
 
-建议顺序：
+Suggested order:
 
-1. 主界面（已装应用卡片）
-2. 竖屏应用正在运行（体现独立窗口与铺满）
+1. Main screen (installed app cards)
+2. A portrait app running (showing the separate window and full fill)
 
-**已生成，可直接上传**（1920×1080，满足 1366×768 下限）：
+**Already generated, ready to upload** (1920×1080, meets the 1366×768 minimum):
 
-| 文件 | 主题 |
+| File | Theme |
 |---|---|
-| `docs/store-shots/1-main.png` | 双击 APK，即刻运行 |
-| `docs/store-shots/2-window.png` | 每个应用都是独立窗口 |
+| `docs/store-shots/1-main.png` | 双击 APK，即刻运行 (Double-click an APK and it runs instantly) |
+| `docs/store-shots/2-window.png` | 每个应用都是独立窗口 (Every app is a separate window) |
 
-重新生成：
+Regenerate:
 
 ```powershell
 npx electron build/store-shots.js
 ```
 
-脚本只做「真实界面 + 背景 + 文案」的构图，不修改界面本身。
-原始截图 `raw-*.png` 由应用的 `--smoke` 截图模式产出（1920×1032）。
+The script only composes "real UI + background + copy"; it does not modify the UI itself.
+The original screenshots `raw-*.png` are produced by the app's `--smoke` screenshot mode (1920×1032).
 
 ---
 
-## 6. Notes for certification（给审核员，必填）
+## 6. Notes for certification (for the reviewer, required)
 
 ```
 ApkStart is an Android app runner for Windows. It bundles Google's official Android
@@ -393,32 +393,32 @@ Notes:
 
 ---
 
-## 7. 年龄分级（IARC 问卷）
+## 7. Age rating (IARC questionnaire)
 
-- 应用本身不含内容，但可运行第三方安卓应用 → 选择「用户可访问第三方内容」
-- 不含用户生成内容分享、不含社交功能、不含位置共享
-- 结果通常为 3+ / Everyone
+- The app itself contains no content, but it can run third-party Android apps → choose "Users can access third-party content"
+- No sharing of user-generated content, no social features, no location sharing
+- The result is usually 3+ / Everyone
 
 ---
 
-## 8. 上传步骤（人工，约 15 分钟）
+## 8. Upload steps (manual, about 15 minutes)
 
-1. 打开 <https://partner.microsoft.com/dashboard>，进入 **Apps and games → New product → MSIX or PWA app**。
-2. 预留名称 `ApkStart`，进入 **Product management → Product identity**，
-   复制 `Package/Identity/Name` 与 `Package/Identity/Publisher`。
-3. 身份值**已经是确认值**（`RoutineMiku.ApkStart` / `CN=58CA1DED-…`），
-   直接 `node build/msix.js` 打出来的就是对的；`build/msix.js` 有守卫，
-   Publisher 里没有 `58CA1DED` 会直接退出（退出码 3），不会再产出废包。
-   仅当 Partner Center 显示的值与此不同才需要覆盖：
+1. Open <https://partner.microsoft.com/dashboard> and go to **Apps and games → New product → MSIX or PWA app**.
+2. Reserve the name `ApkStart`, go to **Product management → Product identity**,
+   and copy `Package/Identity/Name` and `Package/Identity/Publisher`.
+3. The identity values **are already the confirmed values** (`RoutineMiku.ApkStart` / `CN=58CA1DED-…`),
+   so what `node build/msix.js` builds directly is correct; `build/msix.js` has a guard:
+   if the Publisher does not contain `58CA1DED` it exits immediately (exit code 3), so it no longer produces useless packages.
+   You only need to override if the values shown in Partner Center differ from these:
    ```powershell
    node build/msix.js --identity "<Identity/Name>" --publisher "<Identity/Publisher>"
    ```
-4. **Packages** → 上传 `dist/store/ApkStart_0.6.6.0_x64.msix`，等待校验通过。
-5. **Store listing** → 填第 2–5 节的内容、上传截图、选分类。
-6. **Pricing and availability** → Free，市场选中国 + 全球。
-7. **Submission options** → 粘贴第 6 节的 certification notes。
-8. **Age ratings** → 完成 IARC 问卷。
-9. 提交审核。首个包通常 1–3 个工作日。
+4. **Packages** → upload `dist/store/ApkStart_0.6.6.0_x64.msix` and wait for validation to pass.
+5. **Store listing** → fill in the content from sections 2–5, upload the screenshots, choose the category.
+6. **Pricing and availability** → Free; for markets choose China + worldwide.
+7. **Submission options** → paste the certification notes from section 6.
+8. **Age ratings** → complete the IARC questionnaire.
+9. Submit for review. The first package usually takes 1–3 business days.
 
-> 不要用 Store submission API 创建首个 submission：一旦用 API 建过，
-> 该 submission 就不能再回网页编辑，会进入不可恢复的 error 状态。
+> Do not use the Store submission API to create the first submission: once it has been created with the API,
+> that submission can no longer be edited on the web and will go into an unrecoverable error state.

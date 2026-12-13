@@ -1,169 +1,169 @@
-# ApkStart 的 FydeOS 底座（Windows 上也能用）
+# ApkStart's FydeOS backend (also usable on Windows)
 
-> 一句话：**用 FydeOS 自带的安卓环境替代 Google 模拟器**。
-> FydeOS 可以装在本机，也可以跑在 VMware / VirtualBox 里、由 Windows 上的 ApkStart 连过去。
-
----
-
-## ⚠️ 先看这段：FydeOS 路线的真实风险
-
-我把这条路的可行性查证清楚了，结论不乐观，**你应该先知道再决定要不要投入**：
-
-1. **官方的 VMware 镜像是 preview**。下载页原文写的是「专为用户在虚拟化环境中
-   **测试和预览** FydeOS 而设计」（[FydeOS for VMware](https://fydeos.com/download/vm/x86_64/)）。
-2. **VMware 版里安卓子系统经常不能用**。FydeOS 社区里明确的说法是
-   「VMware 版本仅作为预览使用，暂时不保证功能的完全可用性」；有用户实测反馈
-   安卓应用无法联网、`adb` 能连上但画面是黑屏。
-   （[社区讨论](https://community.fydeos.com/t/topic/47865)）
-3. **有人说旧版本（v18）反而能正常工作**，新版本坏掉。也就是说这条路依赖特定版本，
-   很可能哪天就不能用了。
-
-**结论**：FydeOS 底座我做了、能用，但**它不该被当成主力方案**。
-如果你只是想要「比 Google 模拟器更轻、窗口不再出问题」——
-那 v0.5.0 修好的联网 + **独立窗口模式**已经解决了，不需要换底座。
+> In one sentence: **use the Android environment built into FydeOS instead of the Google emulator**.
+> FydeOS can be installed on the machine itself, or run inside VMware / VirtualBox, with ApkStart on Windows connecting to it.
 
 ---
 
-## 两种用法
+## ⚠️ Read this first: the real risks of the FydeOS route
 
-### 用法 A：ApkStart 和 FydeOS 在同一台机器（FydeOS 装在本机）
+I have thoroughly checked whether this route is viable. The conclusion is not optimistic, and **you should know it before deciding whether to invest in it**:
 
-前提：你装的是 FydeOS 系统本身（不是 Windows）。
+1. **The official VMware image is a preview.** The download page says it is "designed specifically for users to
+   **test and preview** FydeOS in a virtualized environment" (translated from Chinese; [FydeOS for VMware](https://fydeos.com/download/vm/x86_64/)).
+2. **The Android subsystem in the VMware edition often does not work.** The FydeOS community states clearly that
+   "the VMware edition is for preview use only, and full functionality is not guaranteed for now" (translated from Chinese); some users report from testing that
+   Android apps cannot access the network, and that `adb` can connect but the screen is black.
+   ([Community discussion](https://community.fydeos.com/t/topic/47865))
+3. **Some say an old version (v18) actually works properly**, and newer versions are broken. In other words, this route depends on a specific version,
+   and it may well stop working one day.
 
-1. FydeOS 应用启动器 → 打开「安卓设置」
-2. 系统 → 开发者选项 → 打开 **ADB 调试**
-   （找不到开发者选项：安卓设置 → 关于设备 → 连点「版本号」7 次）
-3. FydeOS 设置 → Linux → 开启 Linux 子系统
-4. Linux 终端里：`sudo apt update && sudo apt install -y adb`
-5. ApkStart → 设置 → 运行时 → 引擎模式选 **FydeOS 安卓子系统**，地址**留空**
-   （自动依次试 `arc:5555`、`100.115.92.2:5555`、`127.0.0.1:5555`）
+**Conclusion**: I built the FydeOS backend and it works, but **it should not be treated as the main solution**.
+If all you want is "lighter than the Google emulator, with no more window problems" —
+the networking fix in v0.5.0 plus **detached window mode** already solves that; there is no need to change backends.
 
-### 用法 B：ApkStart 在 Windows，FydeOS 跑在虚拟机里
+---
 
-这是你想要的形态。完整步骤：
+## Two ways to use it
 
-#### 1. 装一个虚拟机软件
+### Option A: ApkStart and FydeOS on the same machine (FydeOS installed locally)
 
-- **VMware Workstation Player**（免费）—— 官方 FydeOS VM 镜像就是 `.ova`，导入即可
-- **VirtualBox** —— 也行，但 `.ova` 导入后可能要手动调 UEFI
+Prerequisite: what you have installed is the FydeOS system itself (not Windows).
 
-> 注意：**不要用 Hyper-V**。ApkStart 的自带运行时靠 AEHD 加速，AEHD 和 Hyper-V 互斥，
-> 开了 Hyper-V 自带运行时就用不了了。用 VMware / VirtualBox 没有这个问题。
+1. FydeOS app launcher → open "Android Settings"
+2. System → Developer options → turn on **ADB debugging**
+   (if you cannot find Developer options: Android Settings → About device → tap "Build number" 7 times)
+3. FydeOS Settings → Linux → turn on the Linux subsystem
+4. In the Linux terminal: `sudo apt update && sudo apt install -y adb`
+5. ApkStart → Settings → Runtime → set the engine mode to **FydeOS Android subsystem** and **leave the address empty**
+   (it automatically tries `arc:5555`, `100.115.92.2:5555` and `127.0.0.1:5555` in turn)
 
-#### 2. 导入 FydeOS 镜像
+### Option B: ApkStart on Windows, FydeOS running in a virtual machine
 
-从 [FydeOS for VMware 下载页](https://fydeos.com/download/vm/x86_64/) 拿 `.ova`
-（约 1.5GB+），VMware 里「打开虚拟机」→ 选那个 `.ova`。
-如果提示「未通过 OVF 规格一致性检测」，按提示点**重试**放宽校验，仍可正常导入。
+This is the setup you want. Full steps:
 
-建议给虚拟机 **4GB 以上内存**（安卓子系统吃内存）。
+#### 1. Install virtual machine software
 
-#### 3. 在 FydeOS 里开启 ADB 调试
+- **VMware Workstation Player** (free) — the official FydeOS VM image is an `.ova`; just import it
+- **VirtualBox** — also works, but you may need to adjust UEFI manually after importing the `.ova`
 
-1. 启动虚拟机，走完 FydeOS 初始化（登录/本地账户）
-2. 打开安卓设置，启用安卓子系统
-3. 安卓设置 → 系统 → 开发者选项 → 打开 **ADB 调试**
+> Note: **do not use Hyper-V**. ApkStart's bundled runtime relies on AEHD acceleration, and AEHD and Hyper-V are mutually exclusive:
+> with Hyper-V enabled, the bundled runtime can no longer be used. VMware / VirtualBox do not have this problem.
 
-#### 4. 让 Windows 能连到那台虚拟机
+#### 2. Import the FydeOS image
 
-两条路，选一条：
+Get the `.ova` (about 1.5GB+) from the [FydeOS for VMware download page](https://fydeos.com/download/vm/x86_64/),
+then in VMware choose "Open a Virtual Machine" → select that `.ova`.
+If you are told it "did not pass OVF specification conformance checks", click **Retry** as prompted to relax validation; it can still be imported normally.
 
-**路 1（推荐，最省事）：NAT 端口转发**
+It is recommended to give the virtual machine **4GB of memory or more** (the Android subsystem is memory-hungry).
 
-VMware：虚拟机设置 → 网络适配器 → 选 NAT → 「NAT 设置」→ 端口转发 → 添加：
+#### 3. Enable ADB debugging in FydeOS
 
-| 主机端口 | 类型 | 虚拟机 IP | 虚拟机端口 |
+1. Start the virtual machine and complete FydeOS initialization (sign-in / local account)
+2. Open Android Settings and enable the Android subsystem
+3. Android Settings → System → Developer options → turn on **ADB debugging**
+
+#### 4. Let Windows connect to that virtual machine
+
+There are two routes; pick one:
+
+**Route 1 (recommended, least hassle): NAT port forwarding**
+
+VMware: virtual machine settings → Network Adapter → choose NAT → "NAT Settings" → Port Forwarding → Add:
+
+| Host port | Type | Virtual machine IP | Virtual machine port |
 |---|---|---|---|
-| 5555 | TCP | （留空或 192.168.x.x） | 5555 |
+| 5555 | TCP | (leave empty, or 192.168.x.x) | 5555 |
 
-VirtualBox：设置 → 网络 → 高级 → 端口转发 → 加一条 `127.0.0.1:5555 → 10.0.2.15:5555`
+VirtualBox: Settings → Network → Advanced → Port Forwarding → add a rule `127.0.0.1:5555 → 10.0.2.15:5555`
 
-然后 ApkStart 里地址填：`127.0.0.1:5555`
+Then enter this address in ApkStart: `127.0.0.1:5555`
 
-**路 2：直接用虚拟机 IP**
+**Route 2: use the virtual machine's IP directly**
 
-虚拟机网络改成「桥接」，在 FydeOS 里 `crosh`（Ctrl+Alt+T）→ `shell` → `ip addr` 看 IP，
-然后 ApkStart 里填 `<那个IP>:5555`。
+Change the virtual machine network to "Bridged", then in FydeOS go to `crosh` (Ctrl+Alt+T) → `shell` → `ip addr` to find the IP,
+and enter `<that IP>:5555` in ApkStart.
 
-#### 5. 配 ApkStart
+#### 5. Configure ApkStart
 
-1. 设置 → 运行时 → 引擎模式选 **FydeOS 安卓子系统**
-2. 地址填上一步的（例如 `127.0.0.1:5555`）
-3. 点检测
+1. Settings → Runtime → set the engine mode to **FydeOS Android subsystem**
+2. Enter the address from the previous step (for example `127.0.0.1:5555`)
+3. Click detect
 
-**第一次连接时，FydeOS 里会弹出「允许调试吗」的授权框 —— 一定要点「允许」**，
-否则 APK 装不进去。
+**On the first connection, an "Allow debugging?" authorization dialog pops up in FydeOS — you must click "Allow"**,
+otherwise the APK cannot be installed.
 
 ---
 
-## 它和自带运行时的区别
+## How it differs from the bundled runtime
 
-| | 自带运行时（QEMU） | FydeOS 底座 |
+| | Bundled runtime (QEMU) | FydeOS backend |
 |---|---|---|
-| 安卓从哪来 | ApkStart 自己下载镜像、自己开机 | FydeOS 系统提供，已在运行 |
-| 关机后启动 | 需开机（v0.5.0 约 18 秒） | 几乎瞬时（虚拟机本来就开着） |
-| 额外内存 | 约 3GB | 取决于虚拟机分配 |
-| 镜像占用 | 几 GB | 无（FydeOS 自己的磁盘） |
-| 窗口嵌入 | ✅ 可嵌进 ApkStart 窗口 | ❌ 画面由 FydeOS 自己显示 |
-| 一个应用一个窗口 | ✅ | ❌ 所有应用共用 FydeOS 桌面 |
-| 稳定性 | 高（实测过） | **取决于 FydeOS 版本，见开头警告** |
+| Where Android comes from | ApkStart downloads the image and boots it itself | Provided by the FydeOS system, already running |
+| Startup after shutdown | Needs to boot (about 18 seconds in v0.5.0) | Almost instant (the virtual machine is already on) |
+| Extra memory | About 3GB | Depends on the virtual machine allocation |
+| Image disk usage | Several GB | None (FydeOS's own disk) |
+| Window embedding | ✅ Can be embedded in the ApkStart window | ❌ The picture is displayed by FydeOS itself |
+| One window per app | ✅ | ❌ All apps share the FydeOS desktop |
+| Stability | High (tested) | **Depends on the FydeOS version, see the warning at the top** |
 
-**关于「一个应用一个窗口」**：这是 ApkStart 最有价值的那部分体验，FydeOS 底座给不了。
-原因是安卓画面在 FydeOS 桌面里（或在那台虚拟机的窗口里），不是某个安卓应用的
-独立窗口，没有可以 `SetParent` 的 HWND。
+**About "one window per app"**: this is the most valuable part of the ApkStart experience, and the FydeOS backend cannot provide it.
+The reason is that the Android picture lives in the FydeOS desktop (or in that virtual machine's window), not in a separate window
+belonging to some Android app, so there is no HWND that could be `SetParent`ed.
 
-所以 FydeOS 底座下，ApkStart 的角色变成：**应用清单 + 装包 + 启动 + 图标/快捷方式管理**，
-画面由 FydeOS 自己显示。
+So with the FydeOS backend, ApkStart's role becomes: **app list + package installation + launching + icon/shortcut management**,
+while FydeOS displays the picture itself.
 
 ---
 
-## 常见问题
+## FAQ
 
-### 提示「请先填 FydeOS 的地址」
+### The message 「请先填 FydeOS 的地址」 ("Enter the FydeOS address first") appears
 
-Windows 上没有「本机安卓」，ApkStart 无从猜测那台虚拟机在哪。按上面第 4 步配端口转发或填 IP。
+There is no "local Android" on Windows, and ApkStart has no way to guess where that virtual machine is. Set up port forwarding or enter the IP as in step 4 above.
 
-### 一直 unauthorized，授权框也不弹
+### Always unauthorized, and no authorization dialog appears
 
-FydeOS X 某些版本的已知问题（宿主机和 Linux 子系统的 adb key 不一致）。手工同步 key：
+This is a known issue in some versions of FydeOS X (the adb keys of the host and the Linux subsystem do not match). Sync the key manually:
 
 ```bash
-# 1. FydeOS 的 Linux 终端里
+# 1. In the FydeOS Linux terminal
 adb start-server
-cat ~/.android/adbkey.pub      # 复制内容
+cat ~/.android/adbkey.pub      # copy the contents
 
-# 2. Crosh（Ctrl+Alt+T）→ shell 进入宿主机
+# 2. Crosh (Ctrl+Alt+T) → shell to enter the host
 sudo mount -o remount,rw /
 sudo mkdir -p /opt/google/containers/android/rootfs/android-data/data/misc/adb
 sudo tee /opt/google/containers/android/rootfs/android-data/data/misc/adb/adb_keys <<'EOF'
-<把上面 adbkey.pub 的内容粘这里>
+<paste the contents of adbkey.pub from above here>
 EOF
 sudo chown 1000:1000 /opt/google/containers/android/rootfs/android-data/data/misc/adb/adb_keys
 sudo mount -o remount,ro /
 ```
 
-然后重启安卓子系统再连。
+Then restart the Android subsystem and connect again.
 
-### 连上了但应用装进去打不开
+### Connected, but the installed app will not open
 
-如果是 `INSTALL_FAILED_NO_MATCHING_ABIS`，说明这个 APK 只有 arm64 版本，而 FydeOS
-在 x86 上跑。FydeOS 有内置的 ARM 兼容层，但覆盖不全 —— 这种应用换自带运行时
-（它带 Google 的 ARM 转译）更容易成功。
+If it is `INSTALL_FAILED_NO_MATCHING_ABIS`, the APK only has an arm64 build while FydeOS
+runs on x86. FydeOS has a built-in ARM compatibility layer, but its coverage is incomplete — for such apps, switching to the bundled runtime
+(which includes Google's ARM translation) is more likely to succeed.
 
-### 应用界面黑屏
+### The app screen is black
 
-这是 FydeOS VMware 版的老问题（见开头警告）。先确认 FydeOS 自带的安卓应用能不能正常打开；
-如果系统自己的应用都黑屏，那不是 ApkStart 的问题，换 FydeOS 版本（有人反馈 v18 可用）或改用自带运行时。
+This is a long-standing problem of the FydeOS VMware edition (see the warning at the top). First check whether FydeOS's own Android apps open normally;
+if even the system's own apps show a black screen, it is not an ApkStart problem: switch FydeOS versions (some report that v18 works) or use the bundled runtime instead.
 
 ---
 
-## 技术细节（给维护者）
+## Technical details (for maintainers)
 
-- 后端实现在 `src/core/backends/fydeos.js`
-- 能力位刻意声明得很克制：不 `provision`（不装镜像）、不 `snapshot`（没有自己的快照）、
-  不 `rotatePanel`（面板由系统管）。只有 `shutdown`，而且它只是断开 adb 连接，
-  不会真去关系统里的安卓 —— 那会影响用户其它应用。
-- `embedCapable = false`。上层（`main.js` 的 `attachAppWindow`）看到这个标记就跳过
-  画面接管，不会兜一圈 `SetParent` 失败再刷一堆 `attach failed`。
-- Windows 上用 ApkStart 自带的 adb（`runtime/platform-tools/adb.exe`），
-  不要求用户自己装 platform-tools。
+- The backend is implemented in `src/core/backends/fydeos.js`
+- The capability flags are deliberately declared conservatively: no `provision` (does not install images), no `snapshot` (has no snapshots of its own),
+  no `rotatePanel` (the panel is managed by the system). There is only `shutdown`, and it merely disconnects adb;
+  it does not actually shut down Android in the system — that would affect the user's other apps.
+- `embedCapable = false`. The upper layer (`attachAppWindow` in `main.js`) sees this flag and skips
+  taking over the picture, so it does not go through a failing `SetParent` and then spam a pile of `attach failed`.
+- On Windows, ApkStart's bundled adb is used (`runtime/platform-tools/adb.exe`);
+  users are not required to install platform-tools themselves.

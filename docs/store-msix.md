@@ -1,103 +1,103 @@
-# 微软商店（MSIX）版本
+# Microsoft Store (MSIX) edition
 
-这个目录里的脚本和应用改动，目的是产出一个**「一次下载、装完即用」**的 Microsoft Store
-安装包：里面已经包含 Android 模拟器、platform-tools 和系统镜像，用户不需要任何联网部署。
+The goal of the scripts in this directory and the app changes is to produce a **"one download, ready to use"** Microsoft Store
+package: it already contains the Android emulator, platform-tools and the system image, and the user needs no online deployment at all.
 
-> 一句话现状：**打包链路已经就绪，能不能真上架只取决于你有没有 Partner Center 账号。**
-> 自动化能做的部分（清单、图标、打包、自签、校验）全部在这份文档里；
-> 需要在网页上人工完成的部分（注册账号、上传、填 listing、送审）在文末列成清单。
+> Current status in one sentence: **the packaging pipeline is ready; whether it can actually be listed depends only on whether you have a Partner Center account.**
+> Everything automation can do (manifest, icons, packaging, self-signing, verification) is in this document;
+> what has to be done manually on the web (registering an account, uploading, filling in the listing, submitting for review) is listed at the end.
 
 ---
 
-## 1. 它和现在的 NSIS 安装包有什么不同
+## 1. How it differs from the current NSIS installer
 
-| | NSIS（`npm run build:exe`） | MSIX（商店版） |
+| | NSIS (`npm run build:exe`) | MSIX (Store edition) |
 |---|---|---|
-| 安装位置 | `%LOCALAPPDATA%\Programs\ApkStart`（可写） | `C:\Program Files\WindowsApps\...`（**只读**） |
-| 用户数据目录 | `%APPDATA%\apkstart` | `%USERPROFILE%\ApkStart\data` |
-| 运行时位置 | 装到安装目录，可写 | 直接在包内只读运行，镜像展开到数据目录 |
-| 自更新 | 支持（下载 → 替换 exe → 重启） | **关闭**，更新走商店 |
-| 硬件加速 | WHPX 或自动下载安装 AEHD 内核驱动 | **只能 WHPX**（MSIX 不允许装驱动、不允许提权） |
-| 签名 | 不需要（用户自己承担 SmartScreen） | 提交时不用签，商店会重签 |
+| Install location | `%LOCALAPPDATA%\Programs\ApkStart` (writable) | `C:\Program Files\WindowsApps\...` (**read-only**) |
+| User data directory | `%APPDATA%\apkstart` | `%USERPROFILE%\ApkStart\data` |
+| Runtime location | Installed into the install directory, writable | Run read-only directly inside the package; the image is expanded into the data directory |
+| Self-update | Supported (download → replace exe → restart) | **Disabled**, updates go through the Store |
+| Hardware acceleration | WHPX, or automatically download and install the AEHD kernel driver | **WHPX only** (MSIX does not allow installing drivers or elevating) |
+| Signing | Not needed (the user bears SmartScreen themselves) | No need to sign when submitting; the Store re-signs |
 
-数据目录为什么搬出 `%APPDATA%`：MSIX 的 full-trust 应用会把 `%APPDATA%` / `%LOCALAPPDATA%`
-下的**写入**重定向到 `%LOCALAPPDATA%\Packages\<包族名>\LocalCache\...`，而环境变量和
-API 返回的仍是重定向前的真路径。我们从数据目录里 spawn `emulator.exe` / `adb.exe`，
-一旦子进程和父进程对这些路径的「视图」不一致，就会变成「文件明明在那儿但找不到」。
-把数据目录放到 `%USERPROFILE%\ApkStart`（AppData 之外，不参与虚拟化），父子进程看到的
-是同一份真实文件，这一类问题从根上消失。代码见 `src/core/store.js` 的 `STORE_BUILD`。
+Why the data directory moved out of `%APPDATA%`: for MSIX full-trust apps, **writes** under `%APPDATA%` / `%LOCALAPPDATA%`
+are redirected to `%LOCALAPPDATA%\Packages\<package family name>\LocalCache\...`, while environment variables and
+APIs still return the real pre-redirection paths. We spawn `emulator.exe` / `adb.exe` from the data directory,
+and as soon as the child process and parent process have inconsistent "views" of these paths, it turns into "the file is clearly there but cannot be found".
+By putting the data directory in `%USERPROFILE%\ApkStart` (outside AppData, not subject to virtualization), parent and child processes see
+the same real files, and this class of problem disappears at the root. See `STORE_BUILD` in `src/core/store.js` for the code.
 
 ---
 
-## 2. 怎么打这个包
+## 2. How to build this package
 
-### 2.1 三条路，选一条
+### 2.1 Three routes, pick one
 
-**A. 完全离线（推荐，最稳）**
+**A. Fully offline (recommended, most reliable)**
 
 ```powershell
-node build/pack.js      # 产出 dist/ApkStart-win64-portable（壳，约 228 MB）
-node build/msix.js      # 自动把 build/runtime 复制进包，再打 MSIX
+node build/pack.js      # produces dist/ApkStart-win64-portable (shell, about 228 MB)
+node build/msix.js      # automatically copies build/runtime into the package, then builds the MSIX
 ```
 
-`build/msix.js` 会优先用 `dist/ApkStart-win64-portable` 当载荷（不需要联网），
-自己把 `build/runtime` 复制到 `app\resources\runtime` —— 等价于 electron-builder 的
-`extraResources`，但不会去 CDN 拉工具集。如果 `build/runtime` 不存在，先跑
-`node build/prepare-runtime.js`（或 `npm run runtime`）。
+`build/msix.js` preferentially uses `dist/ApkStart-win64-portable` as the payload (no network needed), and
+copies `build/runtime` into `app\resources\runtime` itself — equivalent to electron-builder's
+`extraResources`, but without pulling toolsets from a CDN. If `build/runtime` does not exist, first run
+`node build/prepare-runtime.js` (or `npm run runtime`).
 
-**B. 一条命令（走 electron-builder）**
+**B. One command (via electron-builder)**
 
 ```powershell
 npm run build:appx
 ```
 
-它会跑 `electron-builder --win appx --x64 --config electron-builder.yml`，产出
-`dist/release/ApkStart-<版本>.appx`。⚠️ 这一步会从 CDN 下载 electron-builder 自己的
-工具集，**断网或网络不稳时会只解一半**（`win-unpacked` 里只剩 `electron.exe`，
-`resources/runtime` 没复制），后续打出来的包会缺运行时。遇到这种情况回到 A。
+It runs `electron-builder --win appx --x64 --config electron-builder.yml` and produces
+`dist/release/ApkStart-<version>.appx`. ⚠️ This step downloads electron-builder's own
+toolset from a CDN; **with no network or an unstable one it only extracts halfway** (only `electron.exe` is left in `win-unpacked`,
+and `resources/runtime` is not copied), so packages built afterwards will lack the runtime. If you hit this, go back to A.
 
-**C. 自己组包(可控性最好)**
+**C. Assemble the package yourself (most control)**
 
 ```powershell
 npx electron-builder --win dir --x64 --config electron-builder.yml
 node build/msix.js --payload dist/release/win-unpacked
 
-# 想本地装一下试试，加 --sign（会生成自签证书并签名）
+# To try installing it locally, add --sign (generates a self-signed certificate and signs)
 node build/msix.js --sign
 ```
 
-产物在 `dist/store/ApkStart_<四段版本>_x64.msix`，脚本最后会用 ZipFile 自检包内是否
-有 `AppxManifest.xml` / `AppxBlockMap.xml` / `[Content_Types].xml`（这三个缺一个都装不上），
-并打印「运行时已内置」确认。
+The output is `dist/store/ApkStart_<four-part version>_x64.msix`. At the end, the script uses ZipFile to self-check that the package
+contains `AppxManifest.xml` / `AppxBlockMap.xml` / `[Content_Types].xml` (if any one of these three is missing, it will not install),
+and prints a confirmation that the runtime is bundled.
 
-> **包体积**：当前约 1.5 GB。其中 1.1 GB 是 `system.img.xz`——它是用默认压缩档（preset 6）
-> 重压出来的，原始发行版用 `preset 9|EXTREME` 只有约 470 MB。
-> 想瘦回 ~850 MB：`npm run runtime` 重新生成镜像后再打一次包（这一步是纯 CPU，约 30~40 分钟，
-> 只影响包体大小，不影响运行）。
+> **Package size**: currently about 1.5 GB. Of this, 1.1 GB is `system.img.xz` — it was recompressed with the default
+> compression level (preset 6); the original distribution, using `preset 9|EXTREME`, is only about 470 MB.
+> To slim it back to ~850 MB: regenerate the image with `npm run runtime` and then build the package again (this step is pure CPU, about 30–40 minutes,
+> and only affects package size, not how it runs).
 
-### 2.2 需要本机装什么
+### 2.2 What needs to be installed on this machine
 
-- Node ≥ 20（已具备）
-- **`makeappx.exe`**：Windows 11 **不自带**。三条找它的路，`build/msix.js` 会依次尝试：
+- Node ≥ 20 (already present)
+- **`makeappx.exe`**: Windows 11 does **not** ship with it. There are three ways to find it, which `build/msix.js` tries in turn:
   1. `PATH`
-  2. `C:\Program Files (x86)\Windows Kits\10\bin\<版本>\x64\makeappx.exe`
-  3. electron-builder 的缓存目录（只要跑过一次 `--win appx` 就有）
+  2. `C:\Program Files (x86)\Windows Kits\10\bin\<version>\x64\makeappx.exe`
+  3. electron-builder's cache directory (present after running `--win appx` once)
 
-  想单独装：<https://developer.microsoft.com/windows/downloads/windows-sdk/>
-  （只勾 Windows SDK，不用装 Visual Studio）。
+  To install it separately: <https://developer.microsoft.com/windows/downloads/windows-sdk/>
+  (tick only the Windows SDK; there is no need to install Visual Studio).
 
-  找不到时脚本会把 stage 目录留在 `dist/store/.stage`，并打印一条可以直接复制执行的
-  `makeappx pack` 命令，不会白跑。
+  When it cannot be found, the script leaves the stage directory in `dist/store/.stage` and prints a
+  `makeappx pack` command you can copy and run directly, so the run is not wasted.
 
 ---
 
-## 3. 提交商店前必须改的两个值
+## 3. Two values that must be changed before submitting to the Store
 
-MSIX 清单里的 `Identity/@Name` 和 `Identity/@Publisher` 必须**逐字**等于
-Partner Center → **Product management → Product identity** 里给出的
-`Package/Identity/Name` 与 `Package/Identity/Publisher`，差一个字符都收不了。
+`Identity/@Name` and `Identity/@Publisher` in the MSIX manifest must be **character-for-character** equal to the
+`Package/Identity/Name` and `Package/Identity/Publisher` given in
+Partner Center → **Product management → Product identity**; a single character off and it will not be accepted.
 
-当前默认值（占位用，真上架要换）：
+Current default values (placeholders; replace them for a real listing):
 
 ```
 Identity Name      = RoutineMiku.ApkStart
@@ -105,12 +105,12 @@ Identity Publisher = CN=RoutineMiku
 PublisherDisplayName = RoutineMiku
 ```
 
-三种改法，任选：
+Three ways to change them, take your pick:
 
 ```powershell
-# 1) 改 electron-builder.yml 的 appx.identityName / appx.publisher
-# 2) 改 build/msix.js 顶部的 IDENTITY / PUBLISHER 默认值
-# 3) 用环境变量或命令行参数覆盖（推荐，不动源码）
+# 1) Edit appx.identityName / appx.publisher in electron-builder.yml
+# 2) Edit the IDENTITY / PUBLISHER defaults at the top of build/msix.js
+# 3) Override with environment variables or command-line arguments (recommended, no source changes)
 node build/msix.js --identity "12345RoutineMiku.ApkStart" --publisher "CN=1a2b3c4d-1111-2222-3333-444455556666"
 $env:APKSTART_MSIX_IDENTITY="12345RoutineMiku.ApkStart"
 $env:APKSTART_MSIX_PUBLISHER="CN=1a2b3c4d-1111-2222-3333-444455556666"
@@ -118,90 +118,90 @@ $env:APKSTART_MSIX_PUBLISHER="CN=1a2b3c4d-1111-2222-3333-444455556666"
 
 ---
 
-## 4. 本地试装（只是自测，上架不需要）
+## 4. Local trial install (for self-testing only; not needed for listing)
 
-> ⚠️ 本地签名这一步**需要完整的 Windows SDK**。electron-builder 缓存里那份
-> `winCodeSign` 工具集是裁剪过的，它的 `signtool.exe` 签 MSIX 会报
-> `A required function is not present`（缺少 MSIX 的 SIP 提供程序）。
-> 装了 Windows SDK 之后用 `C:\Program Files (x86)\Windows Kits\10\bin\<版本>\x64\signtool.exe`
-> 就没问题。
+> ⚠️ This local signing step **requires the full Windows SDK**. The
+> `winCodeSign` toolset in the electron-builder cache is trimmed down, and its `signtool.exe` reports
+> `A required function is not present` when signing MSIX (the MSIX SIP provider is missing).
+> After installing the Windows SDK, using `C:\Program Files (x86)\Windows Kits\10\bin\<version>\x64\signtool.exe`
+> works fine.
 
 ```powershell
-node build/msix.js --sign          # 生成自签证书 + 尝试签名
-# 如果上一步报 signtool 不可用，用 SDK 里的那一份手工签：
+node build/msix.js --sign          # generate a self-signed certificate + attempt to sign
+# If the previous step reports that signtool is unavailable, sign manually with the one from the SDK:
 & "C:\Program Files (x86)\Windows Kits\10\bin\10.0.26100.0\x64\signtool.exe" `
   sign /fd SHA256 /a /f dist\store\ApkStart-test.pfx /p 'ApkStart!test' `
   dist\store\ApkStart_0.6.6.0_x64.msix
 
-# 管理员 PowerShell 里信任证书（一次即可）
+# Trust the certificate in an administrator PowerShell (only once)
 Import-PfxCertificate -CertStoreLocation 'Cert:\LocalMachine\TrustedPeople' `
   -FilePath 'dist\store\ApkStart-test.pfx' `
   -Password (ConvertTo-SecureString 'ApkStart!test' -Force -AsPlainText)
 Add-AppxPackage -Path 'dist\store\ApkStart_0.6.6.0_x64.msix'
 ```
 
-卸载：`Get-AppxPackage *ApkStart* | Remove-AppxPackage`
+Uninstall: `Get-AppxPackage *ApkStart* | Remove-AppxPackage`
 
-自签证书的 Subject 必须和清单里的 `Publisher` 一致，否则报 `0x800B0109` / `0x80073CF3`。
-
----
-
-## 5. 已知限制（写进 listing，别让用户自己踩）
-
-0. **装完不会再联网下载任何东西**。模拟器、platform-tools、系统镜像全在包里；
-   唯一的一次性动作是「把包内的 `system.img.xz` 就地展开」到
-   `%USERPROFILE%\ApkStart\data\system-images`（约 1 分钟、约 3.3 GB，纯本地解压）。
-   第一次开机动画会写明「运行时组件已随安装包内置，不再下载任何东西」。
-   代码约束：`provision.systemImageInfo()` / `playImageInfo()` 把**压缩镜像也算就位**，
-   `main.js` 的 `autoDeploy()` 在内置运行时下直接跳过联网（见 `bundledRuntimeDir`）。
-1. **整包更新**：MSIX 没有差分下载，每次发版用户都要重下 ~852 MB。
-2. **首次启动要展开镜像**：包里的 `system.img.xz`（472 MB）要展开成 ~3.3 GB，约 1 分钟。
-   展开目标是 `%USERPROFILE%\ApkStart\data\system-images`，不在只读的包目录里。
-   想要「装完 0 等待」可以改成随包分发已展开的镜像，代价是安装包从 852 MB 涨到约 4.4 GB
-   （`build/msix.js` 目前按「小下载 + 一次本地展开」取舍）。
-3. **只有 WHPX 能用**：商店版装不了 AEHD 内核驱动。用户需要在「启用或关闭 Windows 功能」
-   里勾上「虚拟机平台」，否则会掉到 TCG 软件模拟（极慢）。
-4. **不能自更新**：更新由 Store 负责（设置 → 应用 → 更新）。
-5. **安卓数据随包卸载一起删**：数据在 `%USERPROFILE%\ApkStart\data`，卸载 MSIX 不会
-   自动清掉它（这是好事），但「重置应用」会。
+The Subject of the self-signed certificate must match the `Publisher` in the manifest, otherwise you get `0x800B0109` / `0x80073CF3`.
 
 ---
 
-## 6. 需要人工完成的部分（脚本替代不了）
+## 5. Known limitations (put them in the listing; do not let users stumble on them)
 
-1. **注册开发者账号**：<https://storedeveloper.microsoft.com>
-   （老入口 Partner Center 个人账号是一次性 $19；从上面这个新入口走流程据微软文档是免费的，
-   代价是要做证件 + 自拍身份验证。以注册页当时显示的金额为准。）
-2. **预留应用名称** → 拿到 `Package/Identity/Name`、`Package/Identity/Publisher`。
-3. **上传包**：`.msix` / `.appx` / `.msixbundle` 都可以；Win10+ 推荐 `.msixupload`
-   （带符号文件才有崩溃分析），但单 x64 的 `.appx` 直传也是被允许的。
-   Store 接受上限 **25 GB/包**，我们 ~1.3 GB。
-4. **准备 listing**：
-   - 截图 ≥ 1 张（建议 4 张），**1366×768 或更大**，PNG，≤50 MB，最多 10 张
-   - 中文描述（首屏那 3 句话最关键）、分类「实用工具」
-   - 隐私政策 URL（本应用不收集个人数据，但仍建议挂一页说明联网行为）
-5. **年龄分级问卷（IARC）**。
-6. **Notes for certification**（给审核员看的说明）——这一项对本应用**特别重要**，
-   建议照抄下面这段并补上自己的信息：
-
-   > ApkStart 是一个 Android 应用运行器。它内置 Google 官方 Android 模拟器
-   > （qemu-system-x86_64.exe）与一套 AOSP 系统镜像，全部随安装包分发，运行时不下载
-   > 任何可执行内容。用户双击自己的 .apk 文件即可把该 Android 应用以 Windows 窗口形式
-   > 运行。应用不会自行安装任何来自网络的 APK。首次启动会在
-   > %USERPROFILE%\ApkStart\data 下展开约 3.3 GB 的系统镜像（这是模拟器正常工作所必需）。
-   > 硬件加速依赖 Windows 自带 WHPX，不安装任何驱动或服务。
-7. **无法自动化的一点**：Store submission API（Azure AD 认证）可以程序化提交，但一旦
-   用 API 创建了某个 submission，就不能再回 Partner Center 网页改它（会进不可恢复的
-   error 状态）。所以建议「CI 出包 → 网页上传 + 填表 → 提交」，不要一开始就接 API。
+0. **Nothing else is downloaded from the network after installation.** The emulator, platform-tools and system image are all in the package;
+   the only one-time action is "expanding the bundled `system.img.xz` in place" into
+   `%USERPROFILE%\ApkStart\data\system-images` (about 1 minute, about 3.3 GB, purely local decompression).
+   The first boot animation states 「运行时组件已随安装包内置，不再下载任何东西」 ("Runtime components are included; nothing else needs to be downloaded").
+   Code constraints: `provision.systemImageInfo()` / `playImageInfo()` **count the compressed image as being in place too**,
+   and `autoDeploy()` in `main.js` skips networking entirely when the runtime is bundled (see `bundledRuntimeDir`).
+1. **Full-package updates**: MSIX has no differential download; with every release the user has to download ~852 MB again.
+2. **The image must be expanded on first launch**: the `system.img.xz` (472 MB) in the package is expanded to ~3.3 GB, about 1 minute.
+   The expansion target is `%USERPROFILE%\ApkStart\data\system-images`, not inside the read-only package directory.
+   If you want "zero wait after installation", you could ship the already expanded image with the package instead, at the cost of the installer growing from 852 MB to about 4.4 GB
+   (`build/msix.js` currently chooses "small download + one local expansion").
+3. **Only WHPX works**: the Store edition cannot install the AEHD kernel driver. Users need to tick "Virtual Machine Platform" in
+   "Turn Windows features on or off", otherwise it drops to TCG software emulation (extremely slow).
+4. **Cannot self-update**: updates are handled by the Store (Settings → Apps → Updates).
+5. **Android data is removed together with package uninstall**: the data is in `%USERPROFILE%\ApkStart\data`; uninstalling the MSIX does not
+   clear it automatically (which is a good thing), but "reset app" does.
 
 ---
 
-## 7. 相关代码位置
+## 6. What has to be done manually (scripts cannot replace it)
 
-| 文件 | 作用 |
+1. **Register a developer account**: <https://storedeveloper.microsoft.com>
+   (through the old Partner Center entry, an individual account is a one-time $19; going through the flow from the new entry above is free according to Microsoft's documentation,
+   at the cost of identity verification with an ID document + selfie. Go by the amount shown on the registration page at the time.)
+2. **Reserve the app name** → obtain `Package/Identity/Name` and `Package/Identity/Publisher`.
+3. **Upload the package**: `.msix` / `.appx` / `.msixbundle` are all fine; for Win10+ `.msixupload` is recommended
+   (crash analysis is only available with symbol files), but uploading a single x64 `.appx` directly is also allowed.
+   The Store accepts up to **25 GB per package**; ours is ~1.3 GB.
+4. **Prepare the listing**:
+   - Screenshots ≥ 1 (4 recommended), **1366×768 or larger**, PNG, ≤50 MB, at most 10
+   - Chinese description (the 3 sentences on the first screen matter most), category "Utilities & tools"
+   - Privacy policy URL (this app collects no personal data, but it is still advisable to post a page explaining its network behavior)
+5. **Age rating questionnaire (IARC)**.
+6. **Notes for certification** (explanation for the reviewer) — this item is **especially important** for this app;
+   it is recommended to copy the paragraph below and add your own information:
+
+   > ApkStart is an Android app runner. It bundles Google's official Android emulator
+   > (qemu-system-x86_64.exe) and an AOSP system image, all distributed with the installer; no
+   > executable content is downloaded at runtime. When users double-click their own .apk file, that Android app runs
+   > as a Windows window. The app does not install any APK from the network on its own. On first launch it
+   > expands a system image of about 3.3 GB under %USERPROFILE%\ApkStart\data (this is required for the emulator to work properly).
+   > Hardware acceleration relies on WHPX, which is built into Windows; no driver or service is installed.
+7. **One thing that cannot be automated**: the Store submission API (Azure AD authentication) can submit programmatically, but once
+   a submission has been created with the API, it can no longer be edited on the Partner Center web page (it goes into an unrecoverable
+   error state). So the recommendation is "CI builds the package → upload + fill in forms on the web → submit"; do not hook up the API from the start.
+
+---
+
+## 7. Related code locations
+
+| File | Role |
 |---|---|
-| `build/msix.js` | 组 stage、生成 5 张商店图标、写 `AppxManifest.xml`、调 `makeappx`、可选自签 |
-| `electron-builder.yml` | `appx` 段落（identity / publisher / capabilities / 语言 / 最低系统版本） |
-| `src/core/store.js` | `STORE_BUILD` 检测（`process.windowsStore`）与数据目录改道 |
-| `src/core/provision.js` | 只读运行时目录处理：可执行文件留在包内，可写数据改道 |
-| `src/main.js` | 商店版关掉自更新、AEHD 改提示开 WHPX |
+| `build/msix.js` | Assembles the stage, generates 5 Store icons, writes `AppxManifest.xml`, calls `makeappx`, optional self-signing |
+| `electron-builder.yml` | The `appx` section (identity / publisher / capabilities / languages / minimum system version) |
+| `src/core/store.js` | `STORE_BUILD` detection (`process.windowsStore`) and data directory redirection |
+| `src/core/provision.js` | Read-only runtime directory handling: executables stay in the package, writable data is redirected |
+| `src/main.js` | The Store edition turns off self-update, and the AEHD prompt is changed to asking to enable WHPX |

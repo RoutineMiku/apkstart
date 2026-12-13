@@ -1,42 +1,42 @@
-# 驱动（兼容补丁）
+# Drivers (compatibility patches)
 
-> ApkStart 0.5.7 起支持「驱动」扩展：一个驱动 = 一份 JSON 文件，声明
-> **匹配哪些机器** + **命中后改哪些启动参数**。
-> 用户自己就能给「我这台机器」写补丁，不用等 ApkStart 发版。
+> Starting with 0.5.7, ApkStart supports "driver" extensions: one driver = one JSON file that declares
+> **which machines it matches** + **which launch options to change on a match**.
+> Users can write a patch for "my machine" themselves, without waiting for an ApkStart release.
 
 ---
 
-## 1. 它解决什么问题
+## 1. What problem it solves
 
-同一份默认参数不可能在所有机器上都跑起来：
+One set of default parameters cannot work on every machine:
 
-- 老核显的 GLES 只到 3.1，用 `-gpu host` 时 guest 起来十几秒就崩；
-- 机器没开「虚拟机监控程序平台」，走硬件加速必然失败，要直接上软件模拟；
-- 某个显卡驱动版本一开 Vulkan 就黑屏，换 `swangle` 就好了；
-- 某些屏幕比例 / DPI 组合要改 `hw.lcd.density` 才不糊。
+- An old integrated GPU only supports GLES up to 3.1, and with `-gpu host` the guest crashes a dozen or so seconds after starting;
+- The machine does not have the "Virtual Machine Monitor Platform" turned on, so hardware acceleration is bound to fail and it should go straight to software emulation;
+- One graphics driver version shows a black screen as soon as Vulkan is enabled, and switching to `swangle` fixes it;
+- Some screen ratio / DPI combinations need `hw.lcd.density` changed to avoid a blurry picture.
 
-这些差异是**机器属性**，不是程序 bug。把判断写在代码里，等于每次都要发版；
-做成数据文件，用户（或社区）发现可用组合后，写一份 JSON 就能分享给别人。
+These differences are **properties of the machine**, not program bugs. Putting the checks in code means a new release every time;
+making them data files means that once a user (or the community) finds a working combination, they can write a JSON file and share it with others.
 
-## 2. 放在哪里
+## 2. Where to put them
 
-| 目录 | 用途 |
+| Directory | Purpose |
 |---|---|
-| 设置 → 驱动 → **打开驱动目录** | 你自己的驱动，`%APPDATA%\apkstart\drivers\*.json`（商店版在 `%USERPROFILE%\ApkStart\data\drivers`） |
-| 安装目录 `resources/app/src/drivers/` | 内置示例，只读，默认 `enabled: false` |
+| Settings → Drivers → **Open driver folder** | Your own drivers, `%APPDATA%\apkstart\drivers\*.json` (in the Store edition, `%USERPROFILE%\ApkStart\data\drivers`) |
+| Installation directory `resources/app/src/drivers/` | Built-in examples, read-only, `enabled: false` by default |
 
-同 `id` 时**用户目录覆盖内置**：想改官方示例，导出/复制到用户目录再改即可，不用动安装目录。
+With the same `id`, **the user directory overrides the built-in one**: to modify an official example, export/copy it to the user directory and edit it there; there is no need to touch the installation directory.
 
-## 3. 一份驱动长什么样
+## 3. What a driver looks like
 
 ```json
 {
   "format": "apkstart-driver/1",
   "id": "amd-igpu-swangle",
-  "name": "AMD 核显改用 swangle 渲染",
+  "name": "Use swangle rendering on AMD integrated GPUs",
   "version": "1.0.0",
-  "author": "你的名字",
-  "description": "说明这台机器为什么要这么改，别人看了一目了然",
+  "author": "Your name",
+  "description": "Explain why this machine needs the change, so others can see it at a glance",
   "priority": 0,
   "match": {
     "platform": ["win32"],
@@ -50,119 +50,119 @@
     "emulatorArgs": ["-feature=Vulkan"],
     "configIni": { "hw.gpu.mode": "swangle" },
     "env": { "ANDROID_EMUGL_VERBOSE": "1" },
-    "notes": ["如果还是黑屏，把 gpuMode 改成 software"]
+    "notes": ["If the screen is still black, change gpuMode to software"]
   }
 }
 ```
 
-### 3.1 顶层字段
+### 3.1 Top-level fields
 
-| 字段 | 必填 | 说明 |
+| Field | Required | Description |
 |---|---|---|
-| `format` | ✅ | 固定 `apkstart-driver/1` |
-| `id` | ✅ | 字母数字和 `. _ -`，3~64 字符；导入时用它当文件名 |
-| `name` | ✅ | 界面上显示的名字（≤80 字） |
-| `version` | ✅ | 形如 `1.0.0`；改了补丁记得升版本 |
-| `author` / `description` / `homepage` | | 给人看的，方便别人判断能不能用 |
-| `enabled` | | 文件里的默认开关；内置示例都是 `false`。界面上的开关优先于它 |
-| `priority` | | `-100~100`，默认 0。**越大越晚应用**（覆盖先应用的） |
-| `match` | ✅ | 匹配条件，见 3.2 |
-| `effect` | ✅ | 命中后改什么，见 3.3 |
+| `format` | ✅ | Always `apkstart-driver/1` |
+| `id` | ✅ | Letters, digits and `. _ -`, 3–64 characters; used as the file name on import |
+| `name` | ✅ | Name shown in the UI (≤80 characters) |
+| `version` | ✅ | Of the form `1.0.0`; remember to bump it when you change the patch |
+| `author` / `description` / `homepage` | | For human readers, to help others judge whether they can use it |
+| `enabled` | | Default switch state in the file; all built-in examples are `false`. The switch in the UI takes precedence over it |
+| `priority` | | `-100~100`, default 0. **The larger the value, the later it is applied** (it overrides those applied earlier) |
+| `match` | ✅ | Match conditions, see 3.2 |
+| `effect` | ✅ | What to change on a match, see 3.3 |
 
-### 3.2 `match`：这台机器要不要用
+### 3.2 `match`: whether this machine should use it
 
-全部条件都必须满足（AND）；一个条件都没写等于不匹配，要「所有机器」请写 `{"any": true}`。
+All conditions must be met (AND); writing no conditions at all means no match. For "all machines", write `{"any": true}`.
 
-| 键 | 取值 | 说明 |
+| Key | Value | Description |
 |---|---|---|
-| `any` | `true` | 匹配所有机器（适合做基线兜底） |
+| `any` | `true` | Matches all machines (suitable as a baseline fallback) |
 | `platform` | `win32` / `linux` | |
 | `arch` | `x64` / `arm64` | |
-| `gpuVendor` | `nvidia` / `amd` / `intel` / `unknown` | 按显卡名粗分，可写数组 |
-| `gpuName` | 正则字符串（≤200 字） | 例如 `"radeon\\s+780m"`，大小写不敏感 |
-| `cpuVendor` | 字符串或数组 | 匹配 CPU 型号文本 |
-| `accel` | `whpx` / `aehd` / `none` | 当前硬件加速状态；`none` = 只能软件模拟 |
-| `osBuild` | 数字或 `{min,max}` | Windows 内部版本号，例如 22631 |
-| `totalMB` | `{min,max}` | 物理内存（MB） |
-| `cores` | `{min,max}` | 逻辑核心数 |
-| `emulatorVersion` | `{min,max}` | 按数字比较，`36.4.9 < 36.4.10` |
+| `gpuVendor` | `nvidia` / `amd` / `intel` / `unknown` | Rough classification by graphics card name; may be an array |
+| `gpuName` | Regular expression string (≤200 characters) | For example `"radeon\\s+780m"`, case-insensitive |
+| `cpuVendor` | String or array | Matches against the CPU model text |
+| `accel` | `whpx` / `aehd` / `none` | Current hardware acceleration state; `none` = software emulation only |
+| `osBuild` | Number or `{min,max}` | Windows build number, for example 22631 |
+| `totalMB` | `{min,max}` | Physical memory (MB) |
+| `cores` | `{min,max}` | Number of logical cores |
+| `emulatorVersion` | `{min,max}` | Compared numerically, `36.4.9 < 36.4.10` |
 
-设置页里每个驱动都会显示「命中：gpu=amd / accel=whpx」或「本机不匹配」，
-不用猜为什么没生效。
+On the settings page, every driver shows "Matched: gpu=amd / accel=whpx" or "Does not match this PC",
+so you never have to guess why it did not take effect.
 
-### 3.3 `effect`：命中后改什么
+### 3.3 `effect`: what to change on a match
 
-| 字段 | 说明 |
+| Field | Description |
 |---|---|
-| `gpuMode` | 固定渲染后端：`auto` / `host` / `swangle` / `swiftshader` / `swiftshader_indirect` / `software`。`auto` = 不干预 |
-| `forceTcg` | `true` = 关掉硬件加速走软件模拟（等价于 `-accel off`） |
-| `emulatorArgs` | 追加给 emulator 的参数，`-flag=值` 形式，只允许白名单 |
-| `configIni` | 覆盖 AVD 的 `config.ini`，只允许白名单键 |
-| `env` | 追加环境变量，只放行 `ANDROID_` / `QEMU_` / `LIBGL_` / `MESA_` / `EMUGL_` 前缀 |
-| `notes` | 说明文字，开机日志与设置页会显示 |
+| `gpuMode` | Fix the rendering backend: `auto` / `host` / `swangle` / `swiftshader` / `swiftshader_indirect` / `software`. `auto` = do not intervene |
+| `forceTcg` | `true` = turn off hardware acceleration and use software emulation (equivalent to `-accel off`) |
+| `emulatorArgs` | Extra arguments passed to the emulator, in `-flag=value` form; only whitelisted ones are allowed |
+| `configIni` | Overrides the AVD's `config.ini`; only whitelisted keys are allowed |
+| `env` | Extra environment variables; only the `ANDROID_` / `QEMU_` / `LIBGL_` / `MESA_` / `EMUGL_` prefixes are let through |
+| `notes` | Explanatory text, shown in the boot log and on the settings page |
 
-`gpuMode` 和 `forceTcg` 会作用于**每一轮**启动尝试（包括自动降级重试）：
-驱动说「这台机器只能用 swangle」，就没必要先拿崩过的后端试一遍。
+`gpuMode` and `forceTcg` apply to **every** launch attempt (including automatic fallback retries):
+if the driver says "this machine can only use swangle", there is no need to first try a backend that has already crashed.
 
-## 4. 白名单：能改什么，为什么
+## 4. Whitelist: what can be changed, and why
 
-驱动文件可以从网上下载、互相传，所以 ApkStart 对它的权限卡得很死：
+Driver files can be downloaded from the internet and passed around, so ApkStart restricts their permissions very tightly:
 
-**不允许执行任何代码**。驱动是纯 JSON，没有脚本钩子、没有 `eval`、不会 `require` 你写的文件。
+**Executing any code is not allowed.** A driver is pure JSON: there are no script hooks, no `eval`, and it never `require`s a file you wrote.
 
-**`emulatorArgs` 只接受**
+**`emulatorArgs` accepts only**
 
-| 参数 | 允许的取值 |
+| Argument | Allowed values |
 |---|---|
-| `-gpu` | 已知渲染后端（见上表） |
+| `-gpu` | Known rendering backends (see the table above) |
 | `-accel` | `auto` / `off` / `on` / `whpx` / `hax` / `haxm` / `aehd` / `tcg` |
-| `-feature` | 字母数字与 `_,.-`，≤160 字 |
+| `-feature` | Letters, digits and `_,.-`, ≤160 characters |
 | `-gltransport` | `pipe` / `asgpu` / `virtio` |
-| `-qemu` | 单个 qemu 参数，限字符集，≤120 字 |
-| 开关型 | `-no-audio` `-no-boot-anim` `-no-metrics` `-no-snapshot` `-no-snapshot-load` `-no-snapshot-save` |
+| `-qemu` | A single qemu argument, restricted character set, ≤120 characters |
+| Switches | `-no-audio` `-no-boot-anim` `-no-metrics` `-no-snapshot` `-no-snapshot-load` `-no-snapshot-save` |
 
-明确拒绝：`-wipe-data`（清空应用与存档）、`-partition-size`、`-datadir`、`-sysdir`、
-`-avd`、`-port`、`-http-proxy`。这些要么毁数据，要么破坏 ApkStart 自己管理的落点。
+Explicitly rejected: `-wipe-data` (erases apps and saves), `-partition-size`, `-datadir`, `-sysdir`,
+`-avd`, `-port`, `-http-proxy`. These either destroy data or break the locations that ApkStart manages itself.
 
-**`configIni` 只接受**：`hw.gpu.mode`、`hw.gpu.enabled`、`hw.gltransport`、`hw.keyboard`、
-`hw.audioInput`、`hw.audioOutput`、`hw.camera.back`、`hw.camera.front`、`hw.gps`、
-`vm.heapSize`、`hw.lcd.density`。
-`disk.dataPartition.size`、`hw.ramSize`、`hw.cpu.ncore`、`image.sysdir.*` 一律拒绝 ——
-这些 ApkStart 自己会按设置写，混着改只会互相打架。
+**`configIni` accepts only**: `hw.gpu.mode`, `hw.gpu.enabled`, `hw.gltransport`, `hw.keyboard`,
+`hw.audioInput`, `hw.audioOutput`, `hw.camera.back`, `hw.camera.front`, `hw.gps`,
+`vm.heapSize`, `hw.lcd.density`.
+`disk.dataPartition.size`, `hw.ramSize`, `hw.cpu.ncore` and `image.sysdir.*` are always rejected —
+ApkStart writes these itself according to the settings, and mixing changes would only make them fight each other.
 
-**`env`**：`ANDROID_*`、`QEMU_*`、`LIBGL_*`、`MESA_*`、`EMUGL_*`；值 ≤200 字且不能带换行。
-`PATH`、`SystemRoot`、`NODE_OPTIONS` 这类会被直接拒。
+**`env`**: `ANDROID_*`, `QEMU_*`, `LIBGL_*`, `MESA_*`, `EMUGL_*`; values are ≤200 characters and cannot contain line breaks.
+Things like `PATH`, `SystemRoot` and `NODE_OPTIONS` are rejected outright.
 
-## 5. 怎么做一份自己的驱动
+## 5. How to make your own driver
 
-1. 设置 → 驱动 → **导出本机模板**（`match` 已按当前机器填好，存到驱动目录）；
-2. 用记事本 / VS Code 打开，改 `effect`：
-   - 黑屏 / 花屏 → 先试 `"gpuMode": "swangle"`，还不行改 `"software"`；
-   - 机器没开硬件加速 → `"forceTcg": true`；
-   - 改完保存；
-3. 回设置页点 **刷新**，看到「本机匹配 / 已生效」；
-4. 打开一次应用验证，关机再开一次确认稳定；
-5. 想分享：把 JSON 发给别人，对方「导入驱动…」即可。
+1. Settings → Drivers → **Export local template** (`match` is already filled in for the current machine; it is saved to the driver folder);
+2. Open it with Notepad / VS Code and edit `effect`:
+   - Black screen / garbled picture → first try `"gpuMode": "swangle"`; if that does not work, change it to `"software"`;
+   - Hardware acceleration not enabled on the machine → `"forceTcg": true`;
+   - Save when done;
+3. Go back to the settings page, click **Refresh**, and check for "Matched / Active";
+4. Open an app once to verify, then shut down and open it again to confirm it is stable;
+5. To share it: send the JSON to someone else, and they use "Import driver…".
 
-写坏了不会影响启动：校验不通过的文件只会出现在设置页的错误列表里，
-匹配不上的驱动完全不生效。
+A badly written file will not affect startup: files that fail validation only appear in the error list on the settings page,
+and drivers that do not match have no effect at all.
 
-## 6. 排错
+## 6. Troubleshooting
 
-- 开机日志（设置 → 诊断 / `%APPDATA%\apkstart\logs\emulator.log`）会写：
-  `drivers: amd-igpu-swangle@1.0.0`，以及每轮实际用的 `-gpu` / `-accel`；
-- 设置页每个驱动都会说明「匹配 / 不匹配 / 已停用」以及命中了哪些条件；
-- 文件加载失败（JSON 语法错、字段写错、超 256KB）会列出具体文件与原因；
-- 想临时排除某个驱动：界面关掉开关即可（写进设置，不删文件）。
+- The boot log (Settings → Diagnostics / `%APPDATA%\apkstart\logs\emulator.log`) records
+  `drivers: amd-igpu-swangle@1.0.0`, plus the `-gpu` / `-accel` actually used in each attempt;
+- On the settings page, every driver states "matched / not matched / disabled" and which conditions were hit;
+- Files that fail to load (JSON syntax error, wrong field, over 256KB) are listed with the specific file and reason;
+- To temporarily exclude a driver: turn off its switch in the UI (this is written to the settings; the file is not deleted).
 
-## 7. 内置示例
+## 7. Built-in examples
 
-`src/drivers/` 下三个示例，默认**不启用**：
+There are three examples under `src/drivers/`, **not enabled** by default:
 
-| 文件 | 场景 |
+| File | Scenario |
 |---|---|
-| `example-amd-igpu-swangle.json` | AMD 核显 + 老驱动，`-gpu host` 起来后崩 |
-| `example-no-hypervisor-tcg.json` | 没有硬件加速，直接走软件模拟 |
-| `example-intel-igpu-software.json` | 老 Intel 核显 GLES 初始化失败 |
+| `example-amd-igpu-swangle.json` | AMD integrated GPU + old driver, crashes after starting with `-gpu host` |
+| `example-no-hypervisor-tcg.json` | No hardware acceleration; goes straight to software emulation |
+| `example-intel-igpu-software.json` | GLES initialization fails on an old Intel integrated GPU |
 
-它们同时也是文档：照着改 `match` 就能变成「只对我这台机器生效」的补丁。
+They also serve as documentation: change `match` following their pattern and you get a patch that "applies only to my machine".
