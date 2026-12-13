@@ -95,6 +95,13 @@ const { EmulatorEngine } = require('../src/core/emulator');
   store.saveSettings({ runtime: { avdDir } });
   assert.strictEqual(new Provisioner(tmp).paths().avdHome, avdDir);
 
+  // 原版版本检查：按 fork 版本的基准号比较（0.6.6-th.1 的基准是 0.6.6）
+  const { Updater } = require('../src/core/updater');
+  const upd = new Updater({ currentVersion: '0.6.6-th.1', exePath: path.join(tmp, 'x.exe'), dataDir: tmp });
+  const stub = (version) => ({ latest: async () => ({ version, tag: `v${version}` }) });
+  assert.strictEqual((await upd.checkUpstream(stub('0.6.6'))).hasNews, false);
+  assert.strictEqual((await upd.checkUpstream(stub('0.6.7'))).hasNews, true);
+
   fs.rmSync(tmp, { recursive: true, force: true });
   console.log('upstream-fixes-test: OK');
 })().catch((e) => { console.error(e); process.exit(1); });

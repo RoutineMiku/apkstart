@@ -360,6 +360,7 @@ const UI_TEXT = {
   '检查更新': 'Check for updates',
   '当前版本': 'Current version',
   '尚未检查': 'Not checked yet',
+  '开发者信息（原版程序）': 'Developer information (original program)',
   '语言设置': 'Language settings',
   '应用管理': 'App management',
   '常用与安装': 'General & Installation',
@@ -3206,6 +3207,20 @@ function renderUpdateProgress(p) {
   }
 }
 
+function bindUpstream() {
+  const btn = $('btnCheckUpstream');
+  if (!btn) return;
+  btn.addEventListener('click', async () => {
+    const state = $('upstreamState');
+    btn.disabled = true;
+    state.textContent = '正在连接 GitHub…';
+    const info = await api.upstreamCheck().catch((e) => ({ ok: false, error: e.message }));
+    btn.disabled = false;
+    if (!info.ok) state.textContent = `检查失败：${info.error}`;
+    else state.textContent = info.hasNews ? `原版有新版本 ${info.tag}` : `原版没有新版本（最新 ${info.tag}）`;
+  });
+}
+
 function bindUpdate() {
   const check = $('btnCheckUpdate');
   const go = $('btnDoUpdate');
@@ -4237,6 +4252,7 @@ async function init() {
   bindSettingsCategory();
   bindAutodebug();
   bindUpdate();
+  bindUpstream();
   bindAndroid();
   bindWelcome();
   applyUiLanguage('en');
