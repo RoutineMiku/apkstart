@@ -29,6 +29,7 @@ const inc = require('./incremental');
 const OWNER = 'thfagjeen';
 const REPO = 'apkstart';
 const UPDATE_REPOS = { github: { owner: OWNER, repo: REPO }, gitee: null };
+const UPSTREAM_REPOS = { github: { owner: 'RoutineMiku', repo: 'apkstart' }, gitee: null };
 
 /** PowerShell 单引号字符串：内部的 ' 要写成 '' */
 function psq(s) {
@@ -91,6 +92,12 @@ class Updater {
 
   get updateDir() {
     return path.join(this.dataDir, 'update');
+  }
+
+  /** 原版程序的最新版本号。只查不装：装上游的包会把 fork 的改动整个换掉 */
+  async checkUpstream(sources = new Sources(this.settings, UPSTREAM_REPOS)) {
+    const { version, tag } = await sources.latest({ force: true });
+    return { tag, hasNews: cmpVer(version, this.current.split('-')[0]) > 0 };
   }
 
   /**

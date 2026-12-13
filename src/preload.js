@@ -102,6 +102,7 @@ contextBridge.exposeInMainWorld('apkstart', {
   // 在线更新（GitHub Releases）
   updateCheck: (opts) => invoke('app:updateCheck', opts || {}),
   updateApply: () => invoke('app:updateApply'),
+  upstreamCheck: () => invoke('app:upstreamCheck'),
   updateCancel: () => invoke('app:updateCancel'),
   updateOpenRelease: (url) => invoke('app:updateOpen', url),
   restartApp: () => invoke('app:restart'),

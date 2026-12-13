@@ -3179,6 +3179,14 @@ function registerIpc() {
     }
   });
 
+  ipcMain.handle('app:upstreamCheck', async () => {
+    try {
+      return { ok: true, ...(await updater.checkUpstream()) };
+    } catch (e) {
+      return { ok: false, error: e.message };
+    }
+  });
+
   ipcMain.handle('app:updateOpen', (_e, url) => {
     // GitHub 和 Gitee 的发布页都允许直接打开：检查更新失败时界面就是靠这个
     // 让用户手动去下载，只放行 github.com 会把国内用户挡在门外。
