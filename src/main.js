@@ -10,6 +10,7 @@ const path = require('path');
 const store = require('./core/store');
 const { Runtime } = require('./core/engine');
 const { Installer } = require('./core/installer');
+const { packageFromPlayLink } = require('./core/pkgname');
 const { Sharer } = require('./core/sharer');
 const { parseApk } = require('./core/apk');
 const { drawAppIcon } = require('./core/png');
@@ -641,7 +642,7 @@ async function openAppWindow(pkg, tip) {
   //   - 没有动画（切换应用）时必须把壳窗口显示出来，否则桌面上 40 秒什么都没有，
   //     用户会以为程序崩了。
   const splashVisible = !!(splashWin && !splashWin.isDestroyed());
-  const label = (rec && rec.label) || pkg;
+  const label = (rec && rec.label) || (pkg === PLAY_PKG ? 'Google Play' : pkg);
   // 先把这个应用的身份切过去，再开窗口：任务栏才会沿用快捷方式里那个应用的图标
   setAumid(`${APP_AUMID}.${pkg}`);
   appWin.open({
@@ -1404,6 +1405,65 @@ async function runInstall(filePath) {
   }
 }
 
+const PLAY_PKG = 'com.android.vending';
+let playWatch = 0;
+
+/** 打开 Play 商店的应用页；安装动作由用户在商店里点，装好后自动收进应用清单 */
+async function installFromPlay(link) {
+  const pkg = packageFromPlayLink(link);
+  if (!pkg) return { ok: false, error: '这不是有效的 Google Play 应用链接' };
+  try {
+    const rt = await runtime.ensure({ onLog: (m) => send('runtime:log', m) });
+    if (!rt.ok) {
+      if (rt.needsSetup) send('ui:navigate', 'setup');
+      return { ok: false, error: rt.error };
+    }
+    if (!await rt.client.isInstalled(PLAY_PKG)) return { ok: false, error: '当前系统镜像没有 Google Play 商店' };
+    // 深度裁剪开启时商店是被禁用的
+    await rt.client.shell(`pm enable ${PLAY_PKG}`);
+    const launched = await runLaunch(PLAY_PKG);
+    if (!launched.ok) return launched;
+    // 启动时可能因换屏幕方向重启过运行时，重新取 client
+    await runtime.client().shell(`am start -a android.intent.action.VIEW -d 'market://details?id=${pkg}' ${PLAY_PKG}`);
+    watchPlayInstall(pkg);
+    return { ok: true };
+  } catch (e) {
+    appLog(`play install ${pkg} failed: ${e.message}`);
+    return { ok: false, error: e.message };
+  }
+}
+
+// shortcut: 只盯最近一次链接、最多 30 分钟；超时或退出后才装好的，再贴一次链接即可收录
+async function watchPlayInstall(pkg) {
+  playWatch += 1;
+  const id = playWatch;
+  const until = Date.now() + 30 * 60000;
+  while (id === playWatch && !quitting && Date.now() < until) {
+    // eslint-disable-next-line no-await-in-loop
+    if (await runtime.client().isInstalled(pkg).catch(() => false)) {
+      const lang = store.getSettings().language;
+      const T = (zh, en, th) => (lang === 'zh-CN' ? zh : (lang === 'th' ? th : en));
+      try {
+        // eslint-disable-next-line no-await-in-loop
+        const { app: added } = await installer.adopt(pkg);
+        send('apps:changed');
+        windowctl.refreshShell().catch(() => {});
+        const done = T(`${added.label} 已安装`, `${added.label} installed`, `ติดตั้ง ${added.label} แล้ว`);
+        send('toast', { message: done });
+        notify('Google Play', done);
+      } catch (e) {
+        appLog(`play adopt ${pkg} failed: ${e.message}`);
+        const failed = T('应用已装好，但加入列表失败：', 'Installed, but adding it to the list failed: ', 'ติดตั้งแล้ว แต่เพิ่มเข้ารายการแอปไม่สำเร็จ: ') + e.message;
+        send('toast', { type: 'error', message: failed });
+        notify('Google Play', failed);
+      }
+      return;
+    }
+    // eslint-disable-next-line no-await-in-loop
+    await new Promise((r) => setTimeout(r, 3000));
+  }
+}
+
 /**
  * 下载并安装新版本，然后由 update-apply 脚本接管「替换 + 重启」。
  * 界面与托盘菜单共用这一条路径。
@@ -1847,9 +1907,11 @@ function registerIpc() {
   });
 
   ipcMain.handle('apk:pick', async () => {
+    const lang = store.getSettings().language;
+    const T = (zh, en, th) => (lang === 'zh-CN' ? zh : (lang === 'th' ? th : en));
     const r = await dialog.showOpenDialog(mainWindow, {
-      title: '选择要安装的 APK',
-      filters: [{ name: 'Android 应用', extensions: ['apk', 'apks', 'xapk'] }],
+      title: T('选择要安装的 APK', 'Choose APK files to install', 'เลือกไฟล์ APK ที่จะติดตั้ง'),
+      filters: [{ name: T('Android 应用', 'Android apps', 'แอป Android'), extensions: ['apk', 'apks', 'xapk'] }],
       properties: ['openFile', 'multiSelections'],
     });
     if (r.canceled) return [];
@@ -1862,6 +1924,8 @@ function registerIpc() {
     const r = await runInstall(filePath);
     return { ok: true, app: r.app, warnings: r.warnings };
   });
+
+  ipcMain.handle('play:install', (_e, link) => installFromPlay(link));
 
   ipcMain.handle('app:launch', async (_e, pkg) => runLaunch(pkg));
 

@@ -972,8 +972,12 @@ class EmulatorEngine {
   }
 
   async _resetAdbServer(adbPort) {
+    // 先用自带的 adb（和 Runtime.adbPath 同序）：它不在 PATH 里，只写 'adb' 等于什么都没重启
     let adb = 'adb';
-    try { adb = this.provisioner.adbVersionPath() || 'adb'; } catch (_) { /* 用 PATH 里的 */ }
+    try {
+      const bundled = this.provisioner.paths().adbExe;
+      adb = fs.existsSync(bundled) ? bundled : this.provisioner.adbVersionPath() || 'adb';
+    } catch (_) { /* 用 PATH 里的 */ }
     const env = { ...process.env, ANDROID_ADB_SERVER_PORT: String(adbPort) };
     const run = (args, timeout) => new Promise((resolve) => {
       try {
@@ -1605,6 +1609,7 @@ class EmulatorEngine {
       this.log('关机时 guest 未授权/未就绪：将作废快照，下次冷启动重新注入调试授权');
     }
     if (adbPath) {
+      if (healthy) await this._syncGuest(adbPath, serial);
       await new Promise((resolve) => {
         execFile(adbPath, ['-s', serial, 'emu', 'kill'],
           { timeout: 10000, windowsHide: true }, () => resolve());
@@ -1629,6 +1634,13 @@ class EmulatorEngine {
       try { this.invalidateSnapshot(); } catch (_) { /* ignore */ }
     }
     return true;
+  }
+
+  /** emu kill 不会让 guest 落盘：先 sync，免得刚写的文件丢失或变成空文件 */
+  _syncGuest(adbPath, serial) {
+    return new Promise((resolve) => {
+      execFile(adbPath, ['-s', serial, 'shell', 'sync'], { timeout: 15000, windowsHide: true }, () => resolve());
+    });
   }
 
   /**

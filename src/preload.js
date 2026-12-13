@@ -9,6 +9,7 @@ contextBridge.exposeInMainWorld('apkstart', {
   pickApk: () => invoke('apk:pick'),
   parseApk: (p) => invoke('apk:parse', p),
   installApk: (p) => invoke('apk:install', p),
+  installFromPlay: (link) => invoke('play:install', link),
   launch: (pkg) => invoke('app:launch', pkg),
   stop: (pkg) => invoke('app:stop', pkg),
   uninstall: (pkg) => invoke('app:uninstall', pkg),

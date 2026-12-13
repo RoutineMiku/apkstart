@@ -27,6 +27,13 @@ const UI_TEXT = {
   '实验室': 'Laboratory',
   '搜索已安装应用': 'Search installed apps',
   '安装 APK': 'Install APK',
+  '通过 Google Play 链接安装': 'Install from Google Play link',
+  '粘贴应用的 Google Play 链接': "Paste the app's Google Play link",
+  '会在 Android 里打开 Play 商店，登录 Google 账号后点「安装」，装好会自动出现在应用列表。': 'Opens Play Store inside Android. Sign in to your Google account and tap Install; the app then appears in your app list.',
+  '打开 Play 商店': 'Open Play Store',
+  '正在打开 Play 商店': 'Opening Play Store',
+  '这不是有效的 Google Play 应用链接': 'This is not a valid Google Play app link',
+  '当前系统镜像没有 Google Play 商店': 'The current system image has no Google Play Store',
   '把 APK 拖进来就能装': 'Drop an APK here to install',
   '选择 APK 文件': 'Choose APK file',
   '设置项：横屏 / 内存 / 代理 / 快照…': 'Search settings: orientation / memory / proxy / snapshots…',
@@ -1470,6 +1477,9 @@ function localizedTextCore(source) {
   if (profile) {
     return `${leading}Automatic: ${profile[1]} GB memory · ${profile[2]} CPU cores · ${profile[3]} rendering · ${profile[4] === '硬件加速' ? 'hardware acceleration' : 'software emulation'} · ${profile[5] === '按需快照' ? 'on-demand snapshots' : 'cold boot'}${profile[6] ? ' · lightweight container' : ''} · port ${profile[7]}${trailing}`;
   }
+  // 开机 / 安装 / 诊断消息（用原文翻译，保留换行）
+  const runtimeText = window.apkstartRuntimeText && window.apkstartRuntimeText(source.trim(), uiLanguage);
+  if (runtimeText) return `${leading}${runtimeText}${trailing}`;
   const phraseOutput = (uiLanguage === 'th' ? UI_TRANSLATION_PHRASES_TH : UI_TRANSLATION_PHRASES).reduce(
     (text, [from, to]) => text.replaceAll(from, to),
     key,
@@ -4072,6 +4082,23 @@ function bindEvents() {
   };
   $('btnInstall').addEventListener('click', pick);
   $('btnInstall2').addEventListener('click', pick);
+
+  const closePlay = () => $('playMask').classList.remove('on');
+  $('btnPlayLink').addEventListener('click', () => {
+    $('playForm').reset();
+    $('playMask').classList.add('on');
+    $('playLink').focus();
+  });
+  $('playCancel').addEventListener('click', closePlay);
+  $('playForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const link = $('playLink').value;
+    closePlay();
+    const t = toast({ title: '正在打开 Play 商店', body: '首次启动需要预热运行时，请稍候…', sticky: true, spinner: true });
+    const r = await api.installFromPlay(link);
+    t.dismiss();
+    if (!r.ok) toast({ title: '启动失败', body: r.error, type: 'error' });
+  });
   // 共享目录入口移到设置里：同步 + 打开都在「文件互通」组内
   const btnSync = $('btnSyncShared');
   if (btnSync) btnSync.addEventListener('click', async () => {
@@ -4125,6 +4152,7 @@ function bindEvents() {
     if (e.key === 'Escape') {
       hideMenu();
       closeSettings();
+      $('playMask').classList.remove('on');
     }
     if (e.ctrlKey && e.key.toLowerCase() === 'f') {
       e.preventDefault();

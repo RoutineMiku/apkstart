@@ -9,6 +9,7 @@ const path = require('path');
 const crypto = require('crypto');
 const store = require('./store');
 const { parseApk } = require('./apk');
+const { parsePmPaths } = require('./adb');
 const { ZipFile } = require('./zip');
 const { iconToIco, writeShortcut, removeShortcut, safeFileName, shortcutExt } = require('./shortcut');
 
@@ -237,7 +238,7 @@ class Installer {
   }
 
   /** 安装本体 + 落盘元数据 + 快捷方式；失败时带一次自动修复重试 */
-  async finishInstall(rt, meta, filePath, bundle, onProgress) {
+  async finishInstall(rt, meta, filePath, bundle, onProgress, { installed = false, split = false } = {}) {
     const client = rt.client;
     const existing = store.getApp(meta.package);
     // 装完之后旧 quickboot 快照里的磁盘状态就过期了，留着会导致「装好的应用重启后又不见了」
@@ -245,7 +246,7 @@ class Installer {
     onProgress({ stage: 'install', message: existing ? '正在更新应用…' : '正在安装应用…' });
     try {
       if (bundle) await client.installMultiple(bundle.files);
-      else await client.install(filePath);
+      else if (!installed) await client.install(filePath);
     } catch (e) {
       // 到了这一步报 ABI 不匹配，就是「当前这台运行时没有 ARM 翻译层」的铁证 —— 不需要
       // 再去猜 playImageInfo()。以前用 `!playImageInfo().ok` 当开关，镜像文件明明在磁盘上
@@ -302,11 +303,14 @@ class Installer {
     }
 
     // 备份 APK，便于日后重装/找回
+    // shortcut: 拆分包只拉了 base.apk，装不回去，所以不留备份；镜像重置后需到 Play 商店重装
     let apkCopy = null;
-    try {
-      apkCopy = store.apkPath(meta.package, meta.versionCode.toString(36));
-      fs.copyFileSync(filePath, apkCopy);
-    } catch (_) { /* ignore */ }
+    if (!split) {
+      try {
+        apkCopy = store.apkPath(meta.package, meta.versionCode.toString(36));
+        fs.copyFileSync(filePath, apkCopy);
+      } catch (_) { /* ignore */ }
+    }
 
     // 启动入口以系统解析结果为准：APK 里解析到的「主 Activity」经常不是
     // 真正的 LAUNCHER 入口，直接用它启动会跳过应用的初始化页导致闪退。
@@ -380,6 +384,23 @@ class Installer {
 
     onProgress({ stage: 'done', message: `${app.label} 安装完成`, app });
     return { app, warnings, engine: rt.engine };
+  }
+
+  /** Play 商店装好的应用：把 base.apk 拉回本机解析，走同一套落盘流程（不重装） */
+  async adopt(pkg) {
+    const client = this.runtime.client();
+    const paths = parsePmPaths(await client.shell(`pm path ${pkg}`));
+    const base = paths.find((p) => /\/base\.apk$/.test(p)) || paths[0];
+    if (!base) throw new Error(`pm path ${pkg}: empty`);
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'apkstart-play-'));
+    try {
+      const local = path.join(dir, 'base.apk');
+      await client.pull(base, local);
+      return await this.finishInstall({ client }, parseApk(local), local, null, () => {},
+        { installed: true, split: paths.length > 1 });
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
   }
 
   createShortcut(app) {

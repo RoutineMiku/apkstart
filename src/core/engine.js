@@ -746,6 +746,7 @@ class Runtime {
       if (adbPath && this.emulator.snapshotWorthSaving !== false) {
         await this.emulator.saveSnapshotNow(adbPath, { timeout: 60000 }).catch(() => false);
       }
+      await this.client().shell('sync', { timeout: 15000 }).catch(() => {});
       await this.client().exec(['emu', 'kill'], { timeout: 8000 }).catch(() => {});
       for (let i = 0; i < 10; i += 1) {
         // eslint-disable-next-line no-await-in-loop

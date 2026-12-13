@@ -431,7 +431,8 @@ const store = {
 
   getApps() {
     const data = readJson(APPS_FILE, { apps: [] });
-    return Array.isArray(data.apps) ? data.apps : [];
+    // 没有名字的记录不是已装应用（如 Play 商店窗口留下的权限标记），不进列表
+    return Array.isArray(data.apps) ? data.apps.filter((a) => a && a.label) : [];
   },
 
   saveApps(apps) {
@@ -442,7 +443,7 @@ const store = {
     const apps = this.getApps();
     const i = apps.findIndex((a) => a.package === app.package);
     if (i >= 0) apps[i] = { ...apps[i], ...app };
-    else apps.push(app);
+    else if (app.label) apps.push(app); // 只带局部字段的更新不能凭空建记录
     this.saveApps(apps);
     return app;
   },

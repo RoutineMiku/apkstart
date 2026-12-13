@@ -382,6 +382,9 @@ body {
   z-index: 100;
 }
 .modal-mask.on { display: grid; }
+.modal.modal-sm { width: 480px; padding: 18px 20px; }
+.modal-sm h2 { margin: 0 0 14px; font-size: 15px; }
+.modal-sm-actions { display: flex; justify-content: flex-end; gap: 8px; }
 
 .modal {
   width: 880px;
