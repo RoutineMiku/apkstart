@@ -142,7 +142,7 @@ Since 0.6.0 there are eight categories, plus a search box at the top (type "land
 | Network & Downloads | Update and download sources, download mirrors, number of download connections |
 | Diagnostics & Repair | System check, drivers / compatibility patches, automatic checks |
 | Integration & Files | Desktop & applications, file sharing, system integration |
-| Updates & About | Software updates, about |
+| Updates & About | About, software updates, developer of the original program |
 | Laboratory | Native Windows multi-window / multi-app mode (experimental), number of apps kept in the background |
 
 > **Laboratory · multi-app mode (experimental)**: when enabled, opening a new app no longer closes the previous one. Several apps can stay in the background and be switched back to at any time with their sign-in state kept. Because the Android runtime has only one emulator window, only one app picture is shown in the foreground at a time, so this is not true side-by-side windows. Enabling it increases memory use. It is off by default; ignore it if you value stability.
@@ -150,6 +150,8 @@ Since 0.6.0 there are eight categories, plus a search box at the top (type "land
 ### 3.7 Online updates
 
 Settings → Updates & About → Check for updates, or tray right-click → Check for updates. The updater tests and picks the fastest source each time (GitHub / Gitee / mirrors), downloads in parallel chunks, and switches source automatically on failure. Updating does not lose the runtime, installed apps or snapshots.
+
+The "Check for updates" button next to the original program's developer information only reports the latest version of the original ApkStart; it never downloads or installs it.
 
 The newer portable edition supports **incremental updates**: every release also publishes a "code manifest" and a small package containing only program code (a few MB, versus about 100 MB for the whole package). If your Electron shell version has not changed, the update downloads only this small package, verifies each file, and replaces the program code in a few seconds. If the shell version changed, the manifest is missing, or any check fails, it automatically falls back to downloading the full package, so an update cannot leave the program broken. The Store edition is still updated by the Microsoft Store.
 
@@ -231,7 +233,7 @@ The report is plain text and contains the PC configuration, the automatically se
 
 ### 5.4 Built-in user guide and automatic tutorials
 
-Since 0.6.3 this guide is **built into the app**: the "?" button in the main window title bar, and "Open user guide and troubleshooting" under Settings → About, both open it directly. It is searchable and scrollable, and can be printed or saved as PDF. When opened, it jumps to the section related to the current problem.
+Since 0.6.3 this guide is **built into the app**: the "?" button in the main window title bar, and "Open user guide and troubleshooting" under Settings → Updates & About, both open it directly. It is searchable and scrollable, and can be printed or saved as PDF. When opened, it jumps to the section related to the current problem.
 
 Automatic checks and repairs also bring tutorials to you:
 
