@@ -2786,8 +2786,8 @@ const SETTINGS_CATS = [
   { id: 'net', name: '网络与下载' },
   { id: 'diag', name: '诊断与修复' },
   { id: 'files', name: '集成与文件' },
-  { id: 'about', name: '更新与关于' },
   { id: 'lab', name: '实验室' },
+  { id: 'about', name: '更新与关于' },
 ];
 
 const settingsCatState = { cat: 'basic', query: '' };

@@ -382,6 +382,8 @@ body {
   z-index: 100;
 }
 .modal-mask.on { display: grid; }
+/* 设置窗口固定高度：切换分类时不跳动，内容在右侧滚动 */
+#settingsMask .modal { height: 88vh; }
 .modal.modal-sm { width: 480px; padding: 18px 20px; }
 .modal-sm h2 { margin: 0 0 14px; font-size: 15px; }
 .modal-sm-actions { display: flex; justify-content: flex-end; gap: 8px; }
