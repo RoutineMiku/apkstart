@@ -57,8 +57,8 @@ const FORBIDDEN_ARGS = {
   '-datadir': '会改 AVD 落点，破坏多实例隔离',
   '-sysdir': '会改系统镜像来源',
   '-partition-size': '会改数据分区大小，请走设置页',
-  '-avd': 'AVD 名由 ApkStart 管理',
-  '-port': '端口由 ApkStart 动态分配',
+  '-avd': 'AVD 名由 Tigris Droid 管理',
+  '-port': '端口由 Tigris Droid 动态分配',
   '-http-proxy': '代理请走系统设置',
 };
 
@@ -598,7 +598,7 @@ function templateFromHost(host = {}, { name = '我的机器' } = {}) {
     name: `${name} 兼容补丁`,
     version: '1.0.0',
     author: '',
-    description: '由 ApkStart「导出本机模板」生成：match 已经按这台机器填好，按需修改 effect 即可。',
+    description: '由 Tigris Droid「导出本机模板」生成：match 已经按这台机器填好，按需修改 effect 即可。',
     priority: 0,
     match: {
       platform: host.platform || process.platform,

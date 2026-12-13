@@ -1,8 +1,10 @@
-# ApkStart
+# Tigris Droid
+
+*Formerly ApkStart. File names, folder names and your data folder (`%APPDATA%\apkstart`) keep the old name.*
 
 **English** · [简体中文](README.zh-CN.md) · [ไทย](README.th.md)
 
-<p align="center"><img src="docs/images/logo.png" alt="ApkStart Logo" width="160" /></p>
+<p align="center"><img src="docs/images/logo.png" alt="Tigris Droid Logo" width="160" /></p>
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Platform](https://img.shields.io/badge/platform-Windows%2010%2F11%20x64-0078D6.svg)](#)
@@ -15,7 +17,7 @@
 
 - 🖱️ **Double-click an .apk to install.** After you register the .apk file association, double-clicking an APK in File Explorer parses it, installs it and creates a desktop icon. You never have to open an emulator window.
 - 🧩 **One desktop icon per app.** The icon is extracted offline from inside the APK and converted to a multi-size ICO. Double-clicking the icon opens the app directly, just like a native Windows program.
-- 🪟 **An app is just a window.** The runtime starts in **windowed** mode (in headless mode Android produces no VSYNC, so the app process is alive but the screen stays empty). ApkStart renames that window, gives it the real app icon and sets it up with a portrait aspect ratio, so it behaves as a standalone app window. **Fullscreen** fills the screen height and centers the app; **window mode** can be dragged and resized freely and remembers its size per app.
+- 🪟 **An app is just a window.** The runtime starts in **windowed** mode (in headless mode Android produces no VSYNC, so the app process is alive but the screen stays empty). Tigris Droid renames that window, gives it the real app icon and sets it up with a portrait aspect ratio, so it behaves as a standalone app window. **Fullscreen** fills the screen height and centers the app; **window mode** can be dragged and resized freely and remembers its size per app.
 - 🔍 **Searchable in Windows.** After installation, shortcuts are created on the desktop and in the Start menu (`Programs\ApkStart\`). Search for the app name in the Start menu to launch it, and the taskbar groups windows by app.
 - 📁 **Two-way file sharing.** `%USERPROFILE%\ApkStartShared` ↔ `/sdcard/ApkStartShared` inside Android stay in sync continuously. Files saved by Android apps appear on your PC.
 - 🪶 **Very lightweight.** The shell has zero third-party dependencies (even the ZIP / PNG / ICO / AXML parsing is hand-written). The runtime starts on demand and shuts down when idle. You can also reuse an Android runtime that is already on your PC at no extra cost.
@@ -55,7 +57,7 @@ cd apkstart
 .\build-exe.bat
 ```
 
-This produces `dist\ApkStart-win64-portable\ApkStart.exe`. On first launch ApkStart downloads the Android runtime (the emulator, platform-tools and the Android 14 system image) from Google's official servers.
+This produces `dist\ApkStart-win64-portable\ApkStart.exe`. On first launch Tigris Droid downloads the Android runtime (the emulator, platform-tools and the Android 14 system image) from Google's official servers.
 
 The prebuilt packages published by the original project work too, but their interface is Chinese by default and they do not include this fork's changes:
 
@@ -71,14 +73,14 @@ The original project ships these package types (same content and version number)
 | Installer edition | `ApkStart-v*-Setup.exe` (about 1.3 GB) | You want desktop / Start menu shortcuts and an uninstall entry |
 | Lightweight portable edition | `ApkStart-v*-win64-portable.zip` (96 MiB, about 227 MB extracted) | You just want to try it first; the runtime is downloaded on first launch |
 
-> All editions of `ApkStart.exe` carry the **brand icon and version resources** (FileDescription = `ApkStart Android app player`, CompanyName = `RoutineMiku`, version in sync with `package.json`), not the default Electron icon.
+> All editions of `ApkStart.exe` carry the **brand icon and version resources** (FileDescription = `Tigris Droid Android app player`, CompanyName = `RoutineMiku`, version in sync with `package.json`), not the default Electron icon.
 > To pack it yourself: `npm run pack` (lightweight) / `npm run pack:full` (full) / `npm run build:msix` (Store package), or double-click [`build-exe.bat`](build-exe.bat) in the project root.
 
 ### How the picture fills the screen
 
 The **physical panel orientation of the emulator** (`hw.lcd.width/height`) is the real shape of the picture. When the panel orientation does not match the `screenOrientation` declared by the app, Android gives the app only a letterboxed strip in the middle with black bars on both sides. Resizing the window, changing `wm size` or changing the letterbox style cannot fill it (all combinations were tried; see the comments in `src/core/apk.js`).
 
-So ApkStart **parses `AndroidManifest.xml` offline when the APK is installed** and works out whether the app is naturally landscape or portrait (weighted by the launch Activity; apps that are all `sensor` / `fullSensor` are asked once more after the first run). The result is stored in `apps.json`, and the panel is chosen from it at launch:
+So Tigris Droid **parses `AndroidManifest.xml` offline when the APK is installed** and works out whether the app is naturally landscape or portrait (weighted by the launch Activity; apps that are all `sensor` / `fullSensor` are asked once more after the first run). The result is stored in `apps.json`, and the panel is chosen from it at launch:
 
 - A portrait app such as a short-video app → portrait panel 720×1280, upright and full, density 190 (sw606dp) so it also gets the tablet layout.
 - A landscape app such as a novel reader → landscape panel 1280×720, upright and full.
@@ -136,18 +138,18 @@ There is also a search box at the top. Type words such as "landscape", "memory" 
 
 ![Choosing the Android version in the settings](docs/images/settings.png)
 
-ApkStart runs one universal **Google Play x86_64** system image. You can choose which one under Settings → Performance & Resources → **Android version**:
+Tigris Droid runs one universal **Google Play x86_64** system image. You can choose which one under Settings → Performance & Resources → **Android version**:
 
 | Version | API | Notes |
 |---|---|---|
-| Android 14 (default) | 34 | The image ApkStart has always used (about 1.4 GB to download). |
+| Android 14 (default) | 34 | The image Tigris Droid has always used (about 1.4 GB to download). |
 | Android 16 | 36 | For apps that require a newer Android (installation reports `INSTALL_FAILED_OLDER_SDK`). About 1.8 GB to download. |
 
 - **Each version has its own image and its own data.** Android 14 keeps the existing `apkstart` virtual device, Android 16 uses `apkstart36`. Switching never wipes anything: apps you installed on one version are still there when you switch back.
 - Choose the version, download its image with the button next to the setting (first use only), then restart the runtime.
-- If you choose a version whose image is not downloaded yet, ApkStart keeps using Android 14 instead of failing.
+- If you choose a version whose image is not downloaded yet, Tigris Droid keeps using Android 14 instead of failing.
 - Verified on a real machine: Android 16 boots in about 30 seconds, installs and runs apps with `minSdk = 36`, and includes the ARM translation layer.
-- The real-boot check is available as `node tools/e2e-android-version.js --api 36 --apk <file> --pkg <package>` (close ApkStart first).
+- The real-boot check is available as `node tools/e2e-android-version.js --api 36 --apk <file> --pkg <package>` (close Tigris Droid first).
 
 ## Automatic checks (auto debug)
 
@@ -215,7 +217,7 @@ On first launch the xz image is extracted to `%APPDATA%\apkstart\system-images` 
 
 ## About the runtime: fully independent, no third-party emulator
 
-ApkStart is a **self-contained** project. All runtime components are downloaded, verified and managed by itself (under `%APPDATA%\apkstart\runtime`). The lightweight edition first downloads the whole package from **the original project's GitHub Release** (`ApkStart-runtime-*.zip`) and falls back to the official sources in the table below only if that fails:
+Tigris Droid is a **self-contained** project. All runtime components are downloaded, verified and managed by itself (under `%APPDATA%\apkstart\runtime`). The lightweight edition first downloads the whole package from **the original project's GitHub Release** (`ApkStart-runtime-*.zip`) and falls back to the official sources in the table below only if that fails:
 
 | Component | Source | Size | Used for |
 |---|---|---|---|
@@ -237,7 +239,7 @@ On first use the "Runtime" page guides you through the setup above (**one-click 
 - Memory and core count are derived from the physical memory (2–4 GB / 2–4 cores), the data partition went down from 16 GB to 4 GB, ports are picked dynamically from the free ones, paths with Chinese characters are converted to short paths and AVD lock files are cleaned up automatically.
 - Failure reasons are translated into plain language with repair suggestions, and the settings can "Export diagnostic report".
 - Large downloads use **8 chunked connections with resume** by default, and fall back to a single stream for sources without Range support.
-- **It uses only its own runtime and has nothing to do with other emulators.** ApkStart does not detect, take over or drive MuMu / LDPlayer / BlueStacks / WSA on your PC. Whether you have them installed, how they upgrade and how their ports change does not affect ApkStart. The settings no longer offer an "engine switch" either.
+- **It uses only its own runtime and has nothing to do with other emulators.** Tigris Droid does not detect, take over or drive MuMu / LDPlayer / BlueStacks / WSA on your PC. Whether you have them installed, how they upgrade and how their ports change does not affect Tigris Droid. The settings no longer offer an "engine switch" either.
 - **System check · automatic configuration.** After installation it first checks CPU virtualization (VT-x/SVM), the Windows hypervisor platform, the graphics card and video memory, and the memory and system version. Whatever it can change itself (memory / cores / graphics quality / renderer) is written straight into the settings and saved as a driver; anything that needs administrator rights gets a button, and anything that can only be changed in the BIOS is explained to you. See [docs/preflight.md](docs/preflight.md) (Chinese).
 - **Driver (compatibility patch) extension.** If a machine needs different startup parameters to run (an older GPU with a low GLES version, hardware acceleration not enabled, a driver version that crashes as soon as hardware rendering is on), you can write a JSON patch that declares which machines it matches and which parameters to change once it matches. The settings page can import and enable patches and export a template for this PC. A patch can only change items on an allowlist of startup options and never executes any code. See [docs/drivers.md](docs/drivers.md) (Chinese).
 
@@ -245,9 +247,9 @@ On first use the "Runtime" page guides you through the setup above (**one-click 
 
 - **Read-only base layer.** `system-images/` holds one copy for the whole PC, shared by all apps, instead of keeping an AOSP image and a compatibility image side by side.
 - **Thin writable layer.** A single AVD uses a differential user-data layer plus a named quickboot snapshot. When the last app window closes (while idle), the memory state is saved as a snapshot and the next boot restores it instead of cold-booting.
-- **Idle warm-up (on by default).** Like WSA, ApkStart boots the Android environment in the background as soon as it starts (the window stays hidden the whole time), so opening an app is down to a single `am start`. The price is about 1 GB of resident memory while idle, and you can turn it off in the settings.
+- **Idle warm-up (on by default).** Like WSA, Tigris Droid boots the Android environment in the background as soon as it starts (the window stays hidden the whole time), so opening an app is down to a single `am start`. The price is about 1 GB of resident memory while idle, and you can turn it off in the settings.
 - **Faster cold start.** The acceleration and engine-version probe results are cached on disk (invalidated by the exe fingerprint), pointless `wmic` process enumeration is skipped, the boot probe uses an adaptive interval (starting at 350 ms), and the guest-side preparation commands are merged into one adb round trip. A start waits 5–10 seconds less.
-- **`/data` is built by ApkStart itself.** The `userdata.img` in the official system image is only a 1 MB all-zero placeholder, and the real formatting is normally done by the SDK tools. Launching `emulator.exe` directly skips that step, so `/data` cannot be mounted and the guest falls into a recovery restart loop, which looks like "waiting several minutes and it still will not open". On first launch it now generates a 4 KB-block ext4 with `ENCRYPT` (file-based encryption) and `ext_attr` (SELinux labels) itself, and grows it to the configured size with the bundled `qemu-img` + `resize2fs`. Measured: cold start ~23 s, snapshot hit ~10 s.
+- **`/data` is built by Tigris Droid itself.** The `userdata.img` in the official system image is only a 1 MB all-zero placeholder, and the real formatting is normally done by the SDK tools. Launching `emulator.exe` directly skips that step, so `/data` cannot be mounted and the guest falls into a recovery restart loop, which looks like "waiting several minutes and it still will not open". On first launch it now generates a 4 KB-block ext4 with `ENCRYPT` (file-based encryption) and `ext_attr` (SELinux labels) itself, and grows it to the configured size with the bundled `qemu-img` + `resize2fs`. Measured: cold start ~23 s, snapshot hit ~10 s.
 - Snapshot integrity checks: the empty shell left by an interrupted save (a `snapshot.pb` of only a few dozen bytes) is detected and cleaned up. Newer emulators write `ram.bin` (older ones write `ram.img`) and both names are recognized, so a freshly saved 3 GB snapshot is no longer mistaken for an empty shell and deleted.
 - **No command windows at all.** The console window of qemu belongs to `conhost.exe`, whose pid does not match qemu's, so a pid allowlist cannot hide a single one of them, and the emulator's network daemon `netsimd` even pops up its own black window. It now turns on a resident suppressor **before** the emulator starts, backs it up by window class name / title (emulator / qemu / netsim) and scans every 120 ms during the first 90 seconds after boot.
 - **Opening the program shows only the program's own window.** The emulator main window (`Android Emulator - apkstart5554`) never appears alone on the desktop: it is either suppressed and hidden, or already embedded in the app window with `SetParent`. When an app window is closed, the emulator window is **first** detached from the host window and hidden, **then** the host is destroyed (the other order makes Windows reattach it to the desktop and show it). After the app exits, the window agent keeps watching for up to 3 more minutes, so an emulator that was quit in the middle of booting cannot light up a black window a few dozen seconds later.
@@ -313,11 +315,11 @@ electron . --smoke test\shot.png           # Start the app and take a screenshot
 
 - **It is not a hypervisor written from scratch.** The Android kernel, GPU translation and the ART runtime are years of engineering. This project chooses to stand on the shoulders of AOSP / QEMU / adb and puts the effort into the "native-app-level experience". This is the same architectural idea behind products such as Tencent MyApp PC and Google Play Games on PC.
 - **The shared folder is synced, not mounted.** Without root, Windows cannot mount an NTFS folder inside Android, so a two-way sync within seconds gives an equivalent experience.
-- **ARM-only apps.** The Android 14 / 16 Google Play images include the newer `ndk_translation` layer, so apps with only ARM native libraries install and run. **A free short-drama app (com.phoenix.read, arm64-v8a only) was measured to install, enter the recommendation feed and play video normally.** On the old API 30 image, the non-standard signal handler bundled with ByteDance apps triggered a protective assertion of the translation layer (`DoBadTrampoline` SIGABRT); the newer translation layer fixes it. A few apps have deeper anti-emulator checks (for example forcing verification of the real sensors or baseband) and may still be limited. When an installation fails or an app crashes on launch, ApkStart explains why.
+- **ARM-only apps.** The Android 14 / 16 Google Play images include the newer `ndk_translation` layer, so apps with only ARM native libraries install and run. **A free short-drama app (com.phoenix.read, arm64-v8a only) was measured to install, enter the recommendation feed and play video normally.** On the old API 30 image, the non-standard signal handler bundled with ByteDance apps triggered a protective assertion of the translation layer (`DoBadTrampoline` SIGABRT); the newer translation layer fixes it. A few apps have deeper anti-emulator checks (for example forcing verification of the real sensors or baseband) and may still be limited. When an installation fails or an app crashes on launch, Tigris Droid explains why.
 
 | A free short-drama app in compatibility mode (Android 14 · AEHD hardware acceleration) |
 |:---:|
-| ![A short-drama app running in ApkStart compatibility mode](docs/images/compat-hongguo-playing.png) |
+| ![A short-drama app running in Tigris Droid compatibility mode](docs/images/compat-hongguo-playing.png) |
 
 ### What if it says "Hardware acceleration is disabled"?
 
@@ -342,20 +344,20 @@ An Android emulator on Windows has only two ways to accelerate:
 >
 > It also runs without acceleration (pure software emulation), but startup takes several minutes. That is the purpose of the notice in the app, and it is not a startup failure.
 
-### A desktop icon is wrong / shows ApkStart's icon
+### A desktop icon is wrong / shows Tigris Droid's icon
 
-The desktop shortcut of every Android app should use **its own icon** (extracted from the APK at installation time and stored at `%APPDATA%\apkstart\icons\<package>.ico`). If it shows ApkStart's green play button or a blank icon:
+The desktop shortcut of every Android app should use **its own icon** (extracted from the APK at installation time and stored at `%APPDATA%\apkstart\icons\<package>.ico`). If it shows Tigris Droid's green play button or a blank icon:
 
 1. **Settings → System integration → Rebuild shortcuts** (rewrites the desktop and Start menu shortcuts from the current app list, repairing the icon and the taskbar identity together);
-2. If that does not help, delete the shortcut, then in ApkStart right-click the app → create the shortcut again / reinstall it.
+2. If that does not help, delete the shortcut, then in Tigris Droid right-click the app → create the shortcut again / reinstall it.
 
-> Why it breaks: early versions pointed the `IconLocation` of these `.lnk` files at ApkStart's brand icon when tidying icons. Also, if you move the whole portable folder somewhere else, the absolute path stored in the `.lnk` becomes invalid. Rebuilding once fixes it.
+> Why it breaks: early versions pointed the `IconLocation` of these `.lnk` files at Tigris Droid's brand icon when tidying icons. Also, if you move the whole portable folder somewhere else, the absolute path stored in the `.lnk` becomes invalid. Rebuilding once fixes it.
 >
-> By the way, the shortcut of every app carries its own AppUserModelID, so after you **pin it to the taskbar**, the taskbar button and the pinned item use the same app icon and are not mixed up with ApkStart.
+> By the way, the shortcut of every app carries its own AppUserModelID, so after you **pin it to the taskbar**, the taskbar button and the pinned item use the same app icon and are not mixed up with Tigris Droid.
 
 ### Why does my `adb devices` not see this Android device?
 
-ApkStart's adb server runs on **dedicated port 5044**, completely separate from your own adb (5037). That way your Android Studio / scrcpy does not fight it for devices, and it never kills an emulator you started by hand.
+Tigris Droid's adb server runs on **dedicated port 5044**, completely separate from your own adb (5037). That way your Android Studio / scrcpy does not fight it for devices, and it never kills an emulator you started by hand.
 
 To connect from the command line:
 
@@ -368,7 +370,7 @@ adb devices              # you will see emulator-5554
 
 ## About the author
 
-ApkStart is developed and maintained by **RoutineMiku**. This fork is maintained by [thfagjeen](https://github.com/thfagjeen).
+The original project, ApkStart, is developed and maintained by **RoutineMiku**. This fork is maintained by [thfagjeen](https://github.com/thfagjeen).
 
 - Original project on GitHub: <https://github.com/RoutineMiku/apkstart>
 - This fork: <https://github.com/thfagjeen/apkstart>
@@ -383,9 +385,9 @@ Issues and PRs are welcome. The shell keeps zero third-party dependencies, so pl
 
 ## License
 
-[MIT](LICENSE) covers ApkStart's own code. What a package contains besides that depends on the edition:
+[MIT](LICENSE) covers Tigris Droid's own code. What a package contains besides that depends on the edition:
 
-- **Lightweight portable** — ApkStart, the Electron runtime and a Pinyin input method (`assets/PinyinIME.apk`). No Android system image, emulator or platform-tools inside; they are downloaded on first launch (the runtime package from the original project's releases, otherwise from Google).
+- **Lightweight portable** — Tigris Droid, the Electron runtime and a Pinyin input method (`assets/PinyinIME.apk`). No Android system image, emulator or platform-tools inside; they are downloaded on first launch (the runtime package from the original project's releases, otherwise from Google).
 - **Full portable, `Setup.exe` and Store (MSIX)** — the same, plus Google's Android emulator, platform-tools and an Android system image.
 
 MIT does not cover those third-party components. Each keeps its own license (Google’s components fall under the Android SDK terms), so check those terms before you redistribute a package that contains them.

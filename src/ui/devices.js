@@ -162,7 +162,7 @@ const switchTo = (id) => act(
 
 async function cloneDevice(d) {
   const r = await act(
-    T('正在复制设备数据，请不要关闭 ApkStart…', 'Copying device data, keep ApkStart open…', 'กำลังคัดลอกข้อมูลอุปกรณ์ อย่าปิด ApkStart…'),
+    T('正在复制设备数据，请不要关闭 Tigris Droid…', 'Copying device data, keep Tigris Droid open…', 'กำลังคัดลอกข้อมูลอุปกรณ์ อย่าปิด Tigris Droid…'),
     () => api.devices.clone(d.id, `${d.name} (copy)`.slice(0, 40)),
   );
   if (r && r.ok && r.id && !dirty) select_(r.id);
@@ -435,7 +435,7 @@ function renderList() {
 
 function render() {
   if (!data) return;
-  document.title = `ApkStart — ${T('设备管理器', 'Device Manager', 'ตัวจัดการอุปกรณ์')}`;
+  document.title = `Tigris Droid — ${T('设备管理器', 'Device Manager', 'ตัวจัดการอุปกรณ์')}`;
   $('title').textContent = T('设备管理器', 'Device Manager', 'ตัวจัดการอุปกรณ์');
   $('btnCreate').textContent = T('+ 新建', '+ Create', '+ สร้างใหม่');
   $('btnCreate').disabled = busy;

@@ -85,6 +85,9 @@ nsis:
   # 或者图标还指着旧 exe。always 保证每次安装后都指向当前安装目录。
   createDesktopShortcut: always
   createStartMenuShortcut: true
+  # 只换快捷方式与卸载列表里显示的名字；productName（exe 名、安装目录）不动
+  shortcutName: Tigris Droid
+  uninstallDisplayName: Tigris Droid ${version}
   artifactName: ApkStart-${version}-Setup.exe
   # 卸载前先结束仍在运行的运行时进程，避免文件被锁导致无法删除
   # （火绒等粉碎工具删不掉，多半是 qemu/adb 进程还驻留）。

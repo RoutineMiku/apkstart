@@ -401,7 +401,7 @@ function evaluate({ hw = {}, settings = {}, edition = 'installer' } = {}) {
       key: 'os-old',
       level: 'warn',
       title: `Windows 版本较旧（build ${build}）`,
-      detail: 'ApkStart 最低支持 Windows 10 2004（build 19041）。更旧的系统上 emulator 可能直接退出。',
+      detail: 'Tigris Droid 最低支持 Windows 10 2004（build 19041）。更旧的系统上 emulator 可能直接退出。',
       action: null,
     });
   }
@@ -428,7 +428,7 @@ function evaluate({ hw = {}, settings = {}, edition = 'installer' } = {}) {
     id: `auto-${vendor}-${build || 'x'}`.toLowerCase().replace(/[^a-z0-9._-]/g, '-'),
     name: `本机自动配置（${gpu.name || vendor}）`,
     version: '1.0.0',
-    author: 'ApkStart 体检',
+    author: 'Tigris Droid 体检',
     description: `由「本机体检 · 自动配置」生成：${gpuRec.why}。${v.accelOk ? '硬件加速可用。' : '当前无硬件加速。'}`,
     priority: 5,
     match: {

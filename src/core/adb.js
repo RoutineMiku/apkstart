@@ -60,7 +60,7 @@ function friendlyInstallError(raw) {
   const table = {
     INSTALL_FAILED_NO_MATCHING_ABIS:
       '安装失败：这个应用只提供 ARM 原生库（多数国产应用如此），'
-      + '当前系统镜像没有 ARM 转译层。ApkStart 会自动切换到内置新版翻译层的兼容镜像并重试。',
+      + '当前系统镜像没有 ARM 转译层。Tigris Droid 会自动切换到内置新版翻译层的兼容镜像并重试。',
     INSTALL_FAILED_OLDER_SDK:
       '安装失败：应用要求的 Android 版本高于当前运行时。可到「设置 → 性能与资源 → 安卓版本」选 Android 16（需先下载约 1.9GB 镜像）。',
     INSTALL_PARSE_FAILED_NO_CERTIFICATES:
@@ -78,7 +78,7 @@ function friendlyInstallError(raw) {
     INSTALL_FAILED_UPDATE_INCOMPATIBLE: '安装失败：与已安装版本签名不一致，请先卸载旧版。',
     INSTALL_FAILED_DEPRECATED_SDK_VERSION:
       '安装失败：这是面向很老 Android 版本的应用（targetSdk 过低），Android 14 默认禁止安装。'
-      + 'ApkStart 会自动用官方绕过参数重试。',
+      + 'Tigris Droid 会自动用官方绕过参数重试。',
     INSTALL_FAILED_TEST_ONLY: '安装失败：这是仅供测试的应用包，已自动加上测试包参数重试。',
     INSTALL_FAILED_MISSING_SHARED_LIBRARY: '安装失败：应用依赖的设备特性（如特定厂商库）在当前运行时不存在。',
     INSTALL_FAILED_USER_RESTRICTION: '安装失败：系统限制了安装，请重启运行时后重试。',
@@ -102,7 +102,7 @@ function friendlyLaunchError(raw, pkg) {
   const t = String(raw || '');
   if (ANTI_EMULATOR_RE.test(t)) {
     return `${pkg || '应用'} 检测到模拟器 / 转译环境后主动退出（反模拟、反调试或安全校验），`
-      + '属于应用自身限制，不是故障；ApkStart 无法绕过，详见内置手册 6.3。';
+      + '属于应用自身限制，不是故障；Tigris Droid 无法绕过，详见内置手册 6.3。';
   }
   if (/DoBadTrampoline|libndk_translation|houdini|SIGABRT.*arm/i.test(t)) {
     return `${pkg || '应用'} 启动后崩溃：应用与 ARM 翻译层不兼容`

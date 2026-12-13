@@ -72,7 +72,7 @@ function labels(id) {
   const c = store.readDevice(id) || {};
   return {
     id,
-    name: c.name || (id === 'default' ? 'ApkStart' : id),
+    name: c.name || (id === 'default' ? 'Tigris Droid' : id),
     preset: PRESETS[c.preset] ? c.preset : 'custom',
     manufacturer: c.manufacturer || '',
     model: c.model || '',
