@@ -1005,7 +1005,36 @@ class Runtime {
     this.emulator.markAdopted();
   }
 
+  /**
+   * 上次留下的模拟器如果是另一个 Android 版本，复用它会让应用「找不到」。
+   * 只关 ApkStart 自己的机器（按 AVD 名认），别人的模拟器不动。
+   */
+  async _stopOutdatedEmulator(onLog) {
+    if (this.emulator.running()) return;
+    const want = this.provisioner.playImageInfo();
+    if (!want.ok) return; // 目标镜像没装好就别关，否则关了也开不起新的
+    const found = (await this.client().devices().catch(() => []))
+      .find((d) => /^emulator-\d+$/.test(d.serial));
+    if (!found) return;
+    const have = String(await this.client(found.serial)
+      .shell('getprop ro.build.version.sdk', { timeout: 5000 }).catch(() => '')).trim();
+    if (!have || have === String(want.api)) return;
+    const ours = await this.emulator.isDeviceRunning(avdNameFor(34, this.settings.activeDevice)).catch(() => false);
+    if (!ours) return;
+    onLog(`正在运行的是 API ${have}，设置为 API ${want.api}，先关掉它…`);
+    this.emuSerial = found.serial;
+    this._markReused(found.serial);
+    await this.stop();
+    // 等 qemu 真正退出（控制台端口关闭），否则下面会把它又接管回来
+    for (let i = 0; i < 100 && await this.emulator._consoleAlive(); i += 1) {
+      // eslint-disable-next-line no-await-in-loop
+      await new Promise((r) => setTimeout(r, 300));
+    }
+    this._forgetDeviceState();
+  }
+
   async _ensureInner({ onLog = () => {} } = {}) {
+    await this._stopOutdatedEmulator(onLog);
     const client = this.client();
     if (await client.isOnline()) {
       /**

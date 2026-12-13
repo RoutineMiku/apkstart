@@ -72,6 +72,28 @@ const { EmulatorEngine } = require('../src/core/emulator');
     rt.dispose();
   }
 
+  // 版本不对的模拟器：只关自己的，版本一致或别人的不动
+  for (const [have, ours, stopped] of [['34', true, true], ['36', true, false], ['34', false, false]]) {
+    const rt = new Runtime(tmp);
+    let stops = 0;
+    rt.provisioner.playImageInfo = () => ({ ok: true, api: '36' });
+    rt.client = () => ({ devices: async () => [{ serial: 'emulator-5554' }], shell: async () => have });
+    rt.emulator.isDeviceRunning = async () => ours;
+    rt.emulator._consoleAlive = async () => false;
+    rt.stop = async () => { stops += 1; };
+    await rt._stopOutdatedEmulator(() => {});
+    assert.strictEqual(stops === 1, stopped, `api ${have} ours=${ours}`);
+    rt.dispose();
+  }
+
+  // 运行时在数据目录里时，手动指定的安卓数据目录也要生效
+  const { Provisioner } = require('../src/core/provision');
+  const avdDir = path.join(store.DATA_DIR, 'avd');
+  store.saveSettings({ runtime: { dir: '', avdDir: '' } });
+  assert.strictEqual(new Provisioner(tmp).paths().avdHome, path.join(store.DATA_DIR, 'runtime', 'avd'));
+  store.saveSettings({ runtime: { avdDir } });
+  assert.strictEqual(new Provisioner(tmp).paths().avdHome, avdDir);
+
   fs.rmSync(tmp, { recursive: true, force: true });
   console.log('upstream-fixes-test: OK');
 })().catch((e) => { console.error(e); process.exit(1); });
