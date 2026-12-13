@@ -51,7 +51,18 @@
 
 ## Getting it
 
-This fork has **not published any release yet**, so you build it from source in one step (see [Build from source](#build-from-source)):
+### Tigris Droid (this fork)
+
+Download from [github.com/thfagjeen/apkstart/releases](https://github.com/thfagjeen/apkstart/releases/latest):
+
+| Edition | File name | When to choose it |
+|---|---|---|
+| Installer | `ApkStart-<version>-Setup.exe` (about 78 MiB) | You want desktop / Start menu shortcuts and an uninstall entry |
+| Portable | `ApkStart-v<version>-win64-portable.zip` (about 97 MiB, about 230 MB extracted) | No installation: extract and run `ApkStart.exe` |
+
+Both download the Android runtime on first launch. The files are not code-signed, so Windows SmartScreen may warn you.
+
+To build from source instead, in one step (see [Build from source](#build-from-source)):
 
 ```powershell
 git clone https://github.com/thfagjeen/apkstart.git
@@ -60,6 +71,8 @@ cd apkstart
 ```
 
 This produces `dist\ApkStart-win64-portable\ApkStart.exe`. On first launch Tigris Droid downloads the Android runtime (the emulator, platform-tools and the Android 14 system image) from Google's official servers.
+
+### Original version (ApkStart)
 
 The prebuilt packages published by the original project work too, but their interface is Chinese by default and they do not include this fork's changes:
 

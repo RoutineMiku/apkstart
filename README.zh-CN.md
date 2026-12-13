@@ -42,7 +42,7 @@
 
 两个源内容一致，国内建议用 Gitee：
 
-- GitHub：[github.com/RoutineMiku/apkstart/releases](https://github.com/thfagjeen/apkstart/releases)
+- GitHub：[github.com/RoutineMiku/apkstart/releases](https://github.com/RoutineMiku/apkstart/releases)
 - Gitee：[gitee.com/daily-miku/apkstart/releases](https://gitee.com/daily-miku/apkstart/releases)（国内直连快得多）
 
 安装包（三种形态，内容与版本号完全一致）：
