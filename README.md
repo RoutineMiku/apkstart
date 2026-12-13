@@ -383,4 +383,9 @@ Issues and PRs are welcome. The shell keeps zero third-party dependencies, so pl
 
 ## License
 
-[MIT](LICENSE). The release packages contain only ApkStart's own code and the Electron runtime. They do not distribute Android system images, QEMU binaries or Google components; these are downloaded on demand from the official sources on the user's own machine at first launch, under their own licenses.
+[MIT](LICENSE) covers ApkStart's own code. What a package contains besides that depends on the edition:
+
+- **Lightweight portable** — ApkStart, the Electron runtime and a Pinyin input method (`assets/PinyinIME.apk`). No Android system image, emulator or platform-tools inside; they are downloaded on first launch (the runtime package from the original project's releases, otherwise from Google).
+- **Full portable, `Setup.exe` and Store (MSIX)** — the same, plus Google's Android emulator, platform-tools and an Android system image.
+
+MIT does not cover those third-party components. Each keeps its own license (Google’s components fall under the Android SDK terms), so check those terms before you redistribute a package that contains them.
