@@ -338,7 +338,11 @@ function assert(cond, msg) { if (!cond) throw new Error(msg || '断言失败'); 
   await test('未安装系统时 ensure 返回 needsSetup', async () => {
     store.saveSettings({ runtime: { installed: false }, engine: { mode: 'builtin' } });
     const rt = new Runtime(TMP);
-    // 用假 adb 保证 isOnline 快速失败
+    // 隔离本机：不碰真实 adb / 正在运行的模拟器，也不依赖系统里装没装 SDK
+    rt.client = () => ({ isOnline: async () => false, devices: async () => [] });
+    rt.adoptExisting = async () => null;
+    rt.provisioner.materializeImages = async () => {};
+    rt.provisioner.checkEnv = async () => ({ emulator: { ok: false }, sysimg: { ok: false } });
     const r = await rt.ensure({ onLog: () => {} });
     assert(r.ok === false, '不应就绪');
     assert(['provision', 'install'].includes(r.needsSetup), `needsSetup=${r.needsSetup}`);
