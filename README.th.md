@@ -47,9 +47,24 @@
 
 ## ดาวน์โหลดใช้เลย (ไม่ต้อง build เอง)
 
+### Tigris Droid (fork นี้)
+
+ดาวน์โหลดจาก [github.com/thfagjeen/apkstart/releases](https://github.com/thfagjeen/apkstart/releases/latest)
+
+| รูปแบบ | ชื่อไฟล์ | เลือกเมื่อไร |
+|---|---|---|
+| ตัวติดตั้ง | `ApkStart-<เวอร์ชัน>-Setup.exe` (ประมาณ 78 MiB) | ต้องการทางลัดบนเดสก์ท็อป/เมนูเริ่ม และรายการถอนการติดตั้ง |
+| รุ่นพกพา | `ApkStart-v<เวอร์ชัน>-win64-portable.zip` (ประมาณ 97 MiB แตกแล้วประมาณ 230 MB) | ไม่อยากติดตั้ง แตกไฟล์แล้วเปิด `ApkStart.exe` |
+
+ทั้งสองแบบดาวน์โหลดรันไทม์ Android ตอนเปิดครั้งแรก ไฟล์ยังไม่ได้เซ็นดิจิทัล Windows SmartScreen อาจเตือน
+
+### เวอร์ชันต้นฉบับ (ApkStart)
+
+แพ็กเกจของโปรเจกต์ต้นฉบับ หน้าจอเป็นภาษาจีนเป็นหลัก และไม่มีการแก้ไขของ fork นี้
+
 มีสองแหล่งที่เนื้อหาเหมือนกัน ผู้ใช้ในจีนแนะนำ Gitee:
 
-- GitHub: [github.com/RoutineMiku/apkstart/releases](https://github.com/thfagjeen/apkstart/releases)
+- GitHub: [github.com/RoutineMiku/apkstart/releases](https://github.com/RoutineMiku/apkstart/releases)
 - Gitee: [gitee.com/daily-miku/apkstart/releases](https://gitee.com/daily-miku/apkstart/releases) (เชื่อมต่อตรงในจีนเร็วกว่ามาก)
 
 ตัวติดตั้ง (หลายรูปแบบ เนื้อหาและหมายเลขเวอร์ชันตรงกันทั้งหมด):
