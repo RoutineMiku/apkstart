@@ -994,6 +994,17 @@ class Runtime {
     return p;
   }
 
+  /**
+   * 复用一台不是本进程拉起的模拟器时打上接管标记，否则快照保存 / 方向自愈都不会跑。
+   * 真机等其它序列号不算。
+   */
+  _markReused(serial) {
+    const m = /^(?:emulator-(\d+)|127\.0\.0\.1:(\d+))$/.exec(serial || '');
+    if (!m || this.emulator.running()) return;
+    this.emulator.port = m[1] ? Number(m[1]) : Number(m[2]) - 1;
+    this.emulator.markAdopted();
+  }
+
   async _ensureInner({ onLog = () => {} } = {}) {
     const client = this.client();
     if (await client.isOnline()) {
@@ -1014,6 +1025,7 @@ class Runtime {
         .then((v) => String(v == null ? '' : v).trim())
         .catch(() => null);
       if (probe !== null) {
+        this._markReused(client.serial);
         await this.prepare(client);
         return { ok: true, client, engine: 'builtin', reused: true };
       }
@@ -1032,8 +1044,7 @@ class Runtime {
       const running = devices.find((d) => /^emulator-\d+$/.test(d.serial) && d.state === 'device');
       if (running) {
         this.emuSerial = running.serial;
-        const m = /(\d+)$/.exec(running.serial);
-        if (m) this.emulator.port = Number(m[1]);
+        this._markReused(running.serial);
         const c2 = this.client(running.serial);
         await this.prepare(c2);
         return { ok: true, client: c2, engine: 'emulator', reused: true };

@@ -60,6 +60,18 @@ const { EmulatorEngine } = require('../src/core/emulator');
   };
   assert.strictEqual(await emu.saveSnapshotNow('adb'), false);
 
+  // 设备仍在线时直接复用：也必须打上接管标记
+  const { Runtime } = require('../src/core/engine');
+  for (const [serial, adopted] of [['emulator-5556', true], ['127.0.0.1:5557', true], ['R58M123ABC', false]]) {
+    const rt = new Runtime(tmp);
+    rt.client = () => ({ serial, isOnline: async () => true, shell: async () => '1' });
+    rt.prepare = async () => {};
+    await rt._ensureInner();
+    assert.strictEqual(rt.emulator.adopted, adopted, serial);
+    if (adopted) assert.strictEqual(rt.emulator.port, 5556);
+    rt.dispose();
+  }
+
   fs.rmSync(tmp, { recursive: true, force: true });
   console.log('upstream-fixes-test: OK');
 })().catch((e) => { console.error(e); process.exit(1); });
