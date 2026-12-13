@@ -1,6 +1,6 @@
 # ApkStart 隐私政策 / Privacy Policy
 
-最后更新：2026-11-16
+最后更新：2026-12-13
 
 ## 简体中文
 
@@ -27,7 +27,7 @@ ApkStart 是一个在本机运行的 Android 应用运行器。我们的原则�
 ### 3. 联网行为
 
 - **Microsoft Store 版**：安装包已内置全部运行时，首次启动只做本地解压，不下载任何可执行内容；应用更新由 Microsoft Store 负责。
-- **安装包 / 便携版**：仅在「检查更新」时访问 GitHub / Gitee 的 Release 列表；轻量版首次启动会从项目 Release 下载运行时压缩包。请求只包含版本号与下载所需的标准 HTTP 头。
+- **安装包 / 便携版**：仅在「检查更新」时访问 GitHub / Gitee 的 Release 列表；轻量版首次启动会从项目 Release 下载运行时压缩包。请求只包含版本号与下载所需的标准 HTTP 头。点击「原版程序」的「检查更新」时，会访问原版项目 RoutineMiku/apkstart 的 GitHub Release 列表。
 - 安卓应用自身的网络访问由该应用决定，走 QEMU 用户态 NAT 复用主机网络，ApkStart 不做内容审查或转发留存。
 
 ### 4. 第三方
@@ -62,7 +62,7 @@ Local data (never leaves your device):
 
 Network behaviour:
 - **Microsoft Store build**: all runtime components are bundled; first launch only extracts locally. Updates are delivered by Microsoft Store.
-- **Installer / portable build**: GitHub and Gitee Release endpoints are contacted only when you check for updates; the lightweight build downloads the runtime package on first launch. Requests contain only the version and standard HTTP headers.
+- **Installer / portable build**: GitHub and Gitee Release endpoints are contacted only when you check for updates; the lightweight build downloads the runtime package on first launch. Requests contain only the version and standard HTTP headers. The "Check for updates" button for the original program contacts the GitHub Releases of RoutineMiku/apkstart.
 - Network access from Android apps is decided by those apps. Traffic uses QEMU user-mode NAT over the host network; ApkStart does not inspect or retain it.
 
 Third-party apps you run are provided by their own developers and governed by their own privacy policies.

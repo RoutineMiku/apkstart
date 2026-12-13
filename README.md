@@ -91,7 +91,9 @@ The layout is decided by the "logical density": a width of 720 at 190 dpi equals
 
 ### Online updates
 
-Settings → **Software updates** → "Check for updates", or tray right-click → "Check for updates". When a new version is found, click "Update now".
+Settings → **Updates & About** → "Check for updates", or tray right-click → "Check for updates". When a new version is found, click "Update now".
+
+The same page has a second "Check for updates" button under the developer information of the original program. It only tells you the latest ApkStart version and never downloads or installs it.
 
 > **This fork checks only its own releases.** The in-app updater looks only at the GitHub Releases of this fork (`thfagjeen/apkstart`), not at the original project and not at Gitee, so an update can never overwrite the fork's changes with the original package. The Android runtime download on first launch still uses the original project's runtime package, because this fork does not host it. The rest of this section describes the behavior of the original project.
 
@@ -130,7 +132,7 @@ The settings kept growing, so since 0.6.0 the settings page is split into eight 
 | Network & Downloads | Update and download sources, public acceleration mirrors, number of download connections |
 | Diagnostics & Repair | System check · automatic configuration, drivers · compatibility patches, automatic checks · smart diagnostics |
 | Integration & Files | Desktop & applications, file sharing, system integration |
-| Updates & About | Software updates, about |
+| Updates & About | About, software updates, developer of the original program |
 
 There is also a search box at the top. Type words such as "landscape", "memory" or "proxy" and the matches are shown **across categories**, so you never "find something but cannot see it". The last category you visited is remembered and is open again the next time.
 
@@ -167,7 +169,7 @@ Two principles: **a failed probe is never treated as a problem** (if the state c
 
 ## User guide
 
-A full user guide with troubleshooting is built into the app (the `?` button in the title bar, or Settings → About → "Open user guide and troubleshooting"). It opens in the language you selected and jumps straight to the section that matches the current problem.
+A full user guide with troubleshooting is built into the app (the `?` button in the title bar, or Settings → Updates & About → "Open user guide and troubleshooting"). It opens in the language you selected and jumps straight to the section that matches the current problem.
 
 - English: [docs/USER-MANUAL.en.md](docs/USER-MANUAL.en.md)
 - ไทย: [docs/USER-MANUAL.th.md](docs/USER-MANUAL.th.md)
@@ -374,8 +376,6 @@ The original project, ApkStart, is developed and maintained by **RoutineMiku**. 
 
 - Original project on GitHub: <https://github.com/RoutineMiku/apkstart>
 - This fork: <https://github.com/thfagjeen/apkstart>
-
-<p align="center"><img src="docs/images/brand.png" alt="About panel: official account QR code and project links" width="560" /></p>
 
 <p align="center"><i>Powered by <b>RoutineMiku</b></i></p>
 

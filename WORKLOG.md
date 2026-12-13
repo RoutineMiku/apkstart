@@ -12,7 +12,7 @@ fork ของ [`RoutineMiku/apkstart`](https://github.com/RoutineMiku/apkstart)
 |---|---|
 | Fork (origin) | https://github.com/thfagjeen/apkstart (สาธารณะ) |
 | ต้นฉบับ (upstream) | https://github.com/RoutineMiku/apkstart |
-| โฟลเดอร์ทำงานในเครื่อง | `E:\_Project_ProgramWindows\apkstart` |
+| โฟลเดอร์ทำงานในเครื่อง | `E:\_Project_ProgramWindows\Tigris-Droid` |
 | branch หลัก | `main` |
 | ฐานเวอร์ชัน (ต้นฉบับ) | v0.6.4 + การแก้บั๊กจนถึง v0.6.6 (ฟีเจอร์ใหม่ยังไม่ได้ย้าย) |
 | เวอร์ชันของ fork | 0.6.6-th.1 (`<เลขต้นฉบับ>-th.<ลำดับ>`; รุ่นถัดไป 0.6.6-th.2 …) |
@@ -39,6 +39,8 @@ fork ของ [`RoutineMiku/apkstart`](https://github.com/RoutineMiku/apkstart)
 
 ## 2026-12-13
 
+- [x] จัดหน้า "อัปเดตและเกี่ยวกับ" ใหม่เป็น 3 การ์ด เพิ่มปุ่มเช็คเวอร์ชันต้นฉบับ และเอา QR code ออก (PR #10) อัปเดต README คู่มือ และ privacy แล้ว
+- [ ] ยังไม่ได้ดูหน้านี้ในภาษาอังกฤษ/จีน และตอนมีปุ่ม "อัปเดตทันที"; รูป `docs/images/brand.png` (หน้าเก่า) ยังใช้อยู่ใน README.zh-CN.md ของต้นฉบับ
 - [x] เปลี่ยนชื่อที่แสดงเป็น **Tigris Droid** (ชื่อภายใน ApkStart คงเดิมโดยตั้งใจ)
 - [ ] โลโก้ใหม่ใส่แล้ว (`npm run icons`) ยังไม่ได้ลองสร้างตัวติดตั้งหลังเปลี่ยนชื่อ; โลโก้มีหุ่น Android และโลโก้ Windows ควรพิจารณาเรื่องเครื่องหมายการค้าก่อนแจก
 - [x] ย้ายการแก้บั๊กจากต้นฉบับ และแก้ปัญหาที่เจอตอนทดสอบกับอีมูเลเตอร์จริง (PR #2–#5 ของ fork merge แล้ว) รวมถึง `engine-test` ที่เคยล้มบนเครื่องที่มีรันไทม์ติดตั้งอยู่
