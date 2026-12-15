@@ -46,6 +46,7 @@ test('显式设置优先于系统语言', () => {
   assert(i18n.resolveLanguage('zh', ['en-US']) === 'zh', '显式 zh');
   assert(i18n.resolveLanguage('en', ['zh-CN']) === 'en', '显式 en');
   assert(i18n.resolveLanguage('ko', ['en-US']) === 'ko', '显式 ko');
+  assert(i18n.resolveLanguage('id', ['en-US']) === 'id', '显式 id');
 });
 test('语言代码规范化', () => {
   assert(i18n.normalizeLang('zh_CN') === 'zh', 'zh_CN');
@@ -97,7 +98,7 @@ test('跨行拼接的整句能拼装成英文', () => {
 });
 
 console.log('\n[i18n · 多语种]');
-for (const lang of ['ru', 'vi', 'es', 'pt', 'ja', 'ko']) {
+for (const lang of ['ru', 'vi', 'es', 'pt', 'ja', 'ko', 'id']) {
   test(lang + ' 词典可用且能翻译核心文案', () => {
     assert(i18n.hasDictionary(lang), lang + ' 应有词典');
     i18n.setLanguage(lang);
@@ -123,7 +124,7 @@ test('多语种下逻辑串仍不翻译', () => {
 });
 test('LANGUAGES 清单覆盖全部支持语言', () => {
   const codes = i18n.LANGUAGES.map((l) => l.code);
-  for (const c of ['auto', 'zh', 'en', 'ru', 'vi', 'es', 'pt', 'ja', 'ko']) {
+  for (const c of ['auto', 'zh', 'en', 'ru', 'vi', 'es', 'pt', 'ja', 'ko', 'id']) {
     assert(codes.includes(c), '清单缺 ' + c);
   }
 });
