@@ -482,6 +482,20 @@ class AdbClient {
     let last = '';
     let timeout = 240000;
     try { timeout = installTimeoutMs(fs.statSync(file).size); } catch (_) { /* 取不到大小就用默认值 */ }
+    // 空间不足时 adb 流式安装只会回一句以冒号结尾、没有原因的失败，提前量一下并说清楚。
+    try {
+      const need = fs.statSync(file).size;
+      const { stdout: df } = await this.shell('df -k /data', { timeout: 8000 });
+      const freeKB = Number(String(df).trim().split('\n').pop().trim().split(/\s+/)[3]);
+      // shortcut: 需要空间按 APK 大小估算（安装还要解包），不够精确，出现误判时再调系数
+      if (freeKB > 0 && need > freeKB * 1024) {
+        const gb = (n) => (n / 1024 ** 3).toFixed(1);
+        unstage(staged.staged ? file : null);
+        const err = new Error(`${friendlyInstallError('INSTALL_FAILED_INSUFFICIENT_STORAGE')}（安装包 ${gb(need)} GB，运行时仅剩 ${gb(freeKB * 1024)} GB，可到「设置 → 性能与资源」扩大磁盘）`);
+        err.code = 'INSTALL_FAILED_INSUFFICIENT_STORAGE';
+        throw err;
+      }
+    } catch (e) { if (e.code === 'INSTALL_FAILED_INSUFFICIENT_STORAGE') throw e; /* df 失败就照常安装 */ }
     try {
       for (const args of variants) {
         try {
