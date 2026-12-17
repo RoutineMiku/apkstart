@@ -640,6 +640,16 @@ class Installer {
         onMark(`alive #${attempt} ${ok}`);
         if (!ok && attempt < 3) onLog(t('installer.exitedRetry', [attempt]));
       }
+      // 进程活着不代表有画面：有的应用（启动门卫 Activity）冷启动第一次会自己
+      // finish()，进程还在、用户却停在桌面。这种情况温启动再拉一次即可。
+      if (ok) {
+        await sleep(2000);
+        const acts = String(await rt.client.shell('dumpsys activity activities | grep "Hist "', { timeout: 8000 }).catch(() => ''));
+        if (acts.trim() && !acts.includes(` ${app ? app.package : pkg}/`)) {
+          onMark('no activity left, starting again');
+          await start().catch((e) => { if (e.code === 'APP_CRASHED' && e.crash) throw e; });
+        }
+      }
       if (!ok) {
         // 兜底：异常退出会留下「半初始化」的数据，导致之后每次都崩。
         // 清一次应用数据再拉起来，成功率最高（用户不必自己去设置里清缓存）。

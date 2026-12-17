@@ -19,6 +19,7 @@ const { EmulatorEngine } = require('./emulator');
 const doctor = require('./doctor');
 const container = require('./container');
 const backends = require('./backends');
+const { volumeCmd, parseVolume, volumePercent } = require('./android');
 
 const LOG_DIR = path.join(store.DATA_DIR, 'logs');
 const MONITOR_PORT = 5556;
@@ -394,9 +395,10 @@ class Runtime {
           // 双重确认 unauthorized，命中就作废旧快照冷启动 + 给出准确诊断，不再空等。
           const raw = String((e && (e.raw || e.stdout || e.message)) || '');
           let unauthorized = isUnauthorizedError(raw);
+          let devState = '';
           if (!unauthorized) {
-            const st = await c.deviceState().catch(() => '');
-            unauthorized = st === 'unauthorized';
+            devState = await c.deviceState().catch(() => '');
+            unauthorized = devState === 'unauthorized';
           }
           if (unauthorized) {
             this.emulator.lastDiagnosis = diagUnauthorized();
@@ -410,6 +412,11 @@ class Runtime {
             }
             // 交给 start() 立刻换一组参数重试；冷启动后 dialog 问题会消失
             return 'fatal';
+          }
+          // 设备处于 offline 说明 adb server 本身正常、只是 guest 还在冷启动，
+          // 此时反复 kill-server 反而会打断握手；仅在彻底找不到设备或连接异常时才自愈。
+          if (devState === 'offline' && Date.now() - probeStart < 90000) {
+            return 'pending';
           }
           // 其它 adb 传输异常：沿用原来的重启 server 自愈
           const now = Date.now();
@@ -682,6 +689,18 @@ class Runtime {
     // 系统语言校正必须看 persist.sys.locale / 当前 configuration，不能看首选列表。
     try { await this._ensureSystemLocale(client, locale); } catch (e) {
       this.log(`系统语言检测跳过：${e.message}`);
+    }
+    // 首次启动时部分镜像默认媒体音量偏低，而独立应用窗口没有物理音量键，
+    // 在开启声音的情况下自动确保媒体音量为满格，避免「装好打开没声音」。
+    if (!this._volumeEnsured && this.settings.engine.audio !== false) {
+      this._volumeEnsured = true;
+      try {
+        const out = await client.shell(`${volumeCmd('--get')} 2>/dev/null`);
+        const v = parseVolume(out);
+        if (v && volumePercent(v) < 80) {
+          await client.shell(volumeCmd(`--set ${v.max}`));
+        }
+      } catch (_) { /* ignore */ }
     }
     this.startWatchdog();
   }

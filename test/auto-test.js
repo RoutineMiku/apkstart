@@ -2660,7 +2660,7 @@ const { AdbClient, friendlyInstallError, friendlyLaunchError } = require('../src
     assert(/probe !== null/.test(inner), '命令不通时不能复用旧客户端');
     // 换向前后要等 adb 侧设备真的消失，再拉起新机器
     const mainJs = fs.readFileSync(path.join(root, 'src', 'main.js'), 'utf8');
-    const rot = mainJs.slice(mainJs.indexOf('async function restartForOrientation'), mainJs.indexOf('async function restartForOrientation') + 2600);
+    const rot = mainJs.slice(mainJs.indexOf('async function restartForOrientation'), mainJs.indexOf('async function restartForOrientation') + 4200);
     assert(/c\.isOnline\(\)\.catch\(\(\) => false\)/.test(rot), 'stop 后要等 adb 设备消失');
   });
 
