@@ -658,8 +658,16 @@ class EmulatorEngine {
     // resources/runtime）时 root/avd 不存在也不可写，AVD 要落到用户数据目录。
     const avdHome = doctor.shortPath(this.provisioner.paths().avdHome);
     const adbPort = String(plan.adbPort || process.env.ANDROID_ADB_SERVER_PORT || '5044');
+    // 把自带的 platform-tools 放到 PATH 最前面，避免 emulator.exe 拉起用户系统 PATH 里
+    // 版本不一致的外部 adb.exe（会导致 5044 端口反复 kill-server / 设备一直 offline）。
+    const ptDir = this.provisioner.paths().adbDir || path.join(safeRoot, 'platform-tools');
+    const sep = process.platform === 'win32' ? ';' : ':';
+    const curPath = process.env.PATH || process.env.Path || '';
+    const nextPath = fs.existsSync(ptDir) ? `${ptDir}${sep}${curPath}` : curPath;
     return {
       ...process.env,
+      PATH: nextPath,
+      ...(process.platform === 'win32' ? { Path: nextPath } : {}),
       ANDROID_SDK_ROOT: safeRoot,
       ANDROID_HOME: safeRoot,
       ANDROID_AVD_HOME: avdHome,
@@ -1246,6 +1254,9 @@ class EmulatorEngine {
       this.proc = null;
     }
 
+    this._stopping = false;
+    this._booting = true;
+    try {
     const loc = this.locate();
     if (!loc.emulatorExe) throw new Error(t('emulator.start.noEngine'));
     const choice = this.imageChoice();
@@ -1409,6 +1420,9 @@ class EmulatorEngine {
       // 参数错误 / DLL 缺失会立刻退出
       // eslint-disable-next-line no-await-in-loop
       const dead = await this._waitSpawnSettled(2200);
+      if (this._stopping) {
+        return { ok: false, aborted: true, attempts: this.attempts };
+      }
       if (dead || !this.proc) {
         const d = doctor.diagnose(this._attemptLines(logStart, 60));
         this.attempts.push({ plan: plan.label, diagnosis: d.code, exitCode: this.lastExitCode });
@@ -1426,7 +1440,7 @@ class EmulatorEngine {
           try { this.provisioner.invalidateEnvCache(); } catch (_) { /* ignore */ }
         }
         onLog(t('emulator.boot.retry', [d.title]));
-        this._noteGpuFailure(plan);
+        this._noteGpuFailure(plan, d.code);
         continue;
       }
 
@@ -1444,9 +1458,11 @@ class EmulatorEngine {
       // 长引导过程也不会把 CPU 花在轮询上。
       let interval = 200;
       let lastNotice = 0;
+      let lastZygoteCheck = 0;
+      let zygoteRestartHits = 0;
       // eslint-disable-next-line no-await-in-loop
       while (Date.now() - started < timeout) {
-        if (!this.proc) { fatal = true; break; }
+        if (this._stopping || !this.proc) { fatal = true; break; }
         let state = 'pending';
         try {
           // eslint-disable-next-line no-await-in-loop
@@ -1462,6 +1478,29 @@ class EmulatorEngine {
           if (['GPU_INIT', 'ACCEL', 'GPU_MODE', 'IMAGE', 'DLL', 'MEMORY', 'ACCESS_VIOLATION'].includes(d.code)) {
             this.lastDiagnosis = d;
             try { this.provisioner.invalidateEnvCache(); } catch (_) { /* ignore */ }
+            fatal = true;
+            break;
+          }
+        }
+        // 已连上 adb 但 50 秒后 zygote 仍反复 restarting（常见于快照或 /data 损坏）：
+        // 连续两次间隔 10 秒命中则作废快照并提前重试，不再干等 4 分钟黑屏。
+        if (sawBooting && Date.now() - started > 50000 && Date.now() - lastZygoteCheck > 10000) {
+          lastZygoteCheck = Date.now();
+          const adbExe = this.provisioner.adbVersionPath() || 'adb';
+          // eslint-disable-next-line no-await-in-loop
+          const z = await new Promise((resolve) => {
+            execFile(adbExe, ['-s', this.serial, 'shell', 'getprop', 'init.svc.zygote'], {
+              timeout: 4000,
+              windowsHide: true,
+              env: { ...process.env, ANDROID_ADB_SERVER_PORT: String(adbPort) },
+            }, (err, stdout) => resolve(err ? '' : String(stdout || '').trim()));
+          });
+          zygoteRestartHits = z === 'restarting' ? zygoteRestartHits + 1 : 0;
+          if (zygoteRestartHits >= 2) {
+            this.log('检测到 zygote 连续重启（init.svc.zygote=restarting），作废快照并提前重试');
+            try { this.invalidateSnapshot(); } catch (_) { /* ignore */ }
+            // 明确归类为快照问题：否则会落到 UNKNOWN，把可用的 GPU 后端拉黑
+            this.lastDiagnosis = { code: 'SNAPSHOT', title: t('doctor.rule.SNAPSHOT.title'), hint: t('doctor.rule.SNAPSHOT.hint') };
             fatal = true;
             break;
           }
@@ -1506,15 +1545,19 @@ class EmulatorEngine {
         };
       }
 
+      if (this._stopping) {
+        return { ok: false, aborted: true, attempts: this.attempts };
+      }
+
       const attemptLines = this._attemptLines(logStart, 80);
       const d = fatal ? (this.lastDiagnosis || doctor.diagnose(attemptLines)) : doctor.diagnose(attemptLines);
       this.attempts.push({ plan: plan.label, diagnosis: d.code, timeout: !fatal, exitCode: this.lastExitCode });
       this.lastDiagnosis = d;
       lastError = fatal ? t('emulator.boot.titleHint', [d.title, d.hint]) : t('emulator.boot.timeout');
       onLog(t('emulator.boot.retry', [lastError]));
-      // 授权对话框卡住不是渲染后端的问题，别把当前 GPU 记进「启动即崩」黑名单，
-      // 否则下次启动会无缘无故跳过用户机器本来能用的后端。
-      if (d.code !== 'ADB_UNAUTHORIZED') this._noteGpuFailure(plan);
+      // 只有真正与渲染后端相关的失败才记入黑名单，避免快照损坏/端口冲突/主动停止
+      // 把本来可用的 GPU 后端永久拉黑。
+      this._noteGpuFailure(plan, d.code);
       // eslint-disable-next-line no-await-in-loop
       await this.killAttempt();
     }
@@ -1541,6 +1584,9 @@ class EmulatorEngine {
     err.attempts = this.attempts;
     this._persistFailure({ profile, why: 'boot-failed', report: report.file });
     throw err;
+    } finally {
+      this._booting = false;
+    }
   }
 
   running() { return !!(this.proc && !this.proc.killed); }
@@ -1637,6 +1683,7 @@ class EmulatorEngine {
 
   /** 优雅停止：慢机器先保存 quickboot 快照，再走控制台关机，最后强杀进程树 */
   async stop({ adbPath } = {}) {
+    this._stopping = true;
     if (!this.proc) {
       // 接管来的实例没有 proc 句柄，但端口上确实有机器在跑，不能直接返回 true 走人
       if (!(await this._anyEmulatorPortAlive())) return true;
@@ -1696,10 +1743,13 @@ class EmulatorEngine {
    * 记下「拉起就崩」的 GPU 后端，下次启动把它排到最后。
    * 只对 auto 模式生效：用户显式指定后端时尊重用户选择，不偷偷改。
    */
-  _noteGpuFailure(plan) {
+  _noteGpuFailure(plan, diagCode = '') {
     try {
+      if (this._stopping) return;
       const gpu = plan && plan.gpu;
       if (!gpu) return;
+      // 非渲染后端问题（快照损坏、锁冲突、未授权、磁盘满等）不能拉黑 GPU
+      if (diagCode && !['GPU_INIT', 'GPU_MODE', 'ACCESS_VIOLATION', 'UNKNOWN'].includes(diagCode)) return;
       // 软件渲染是兜底项，它已经是最慢/最稳的选择，没有更差的替代品可退
       if (/software|swiftshader|swangle/.test(gpu)) return;
       if ((this.settings.engine.gpuMode || 'auto') !== 'auto') return;

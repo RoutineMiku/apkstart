@@ -27,7 +27,9 @@ public class ApkWin {
   [DllImport("shell32.dll")] public static extern void SHChangeNotify(int eventId, int flags, IntPtr item1, IntPtr item2);
 }
 '@
-Add-Type -TypeDefinition $src
+# Prefer the prebuilt DLL (see agent.ps1). If you edit the C# above, rebuild the DLL or delete it.
+$dll = Join-Path $PSScriptRoot 'apkwin.dll'
+if (Test-Path -LiteralPath $dll) { Add-Type -LiteralPath $dll } else { Add-Type -TypeDefinition $src }
 
 function Find-Win([int]$procId) {
   # No pid (reused runtime started by another process): scan emulator/qemu windows.
