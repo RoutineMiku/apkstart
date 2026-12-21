@@ -658,18 +658,38 @@ class EmulatorEngine {
     // resources/runtime）时 root/avd 不存在也不可写，AVD 要落到用户数据目录。
     const avdHome = doctor.shortPath(this.provisioner.paths().avdHome);
     const adbPort = String(plan.adbPort || process.env.ANDROID_ADB_SERVER_PORT || '5044');
-    return {
+    const keyHome = process.env.USERPROFILE || process.env.HOME || '';
+    const keyDir = keyHome ? path.join(keyHome, '.android') : '';
+    let vendorKeys = process.env.ADB_VENDOR_KEYS || '';
+    try { if (!vendorKeys && keyDir && fs.existsSync(keyDir)) vendorKeys = keyDir; } catch (_) { /* ignore */ }
+    const out = {
       ...process.env,
       ANDROID_SDK_ROOT: safeRoot,
       ANDROID_HOME: safeRoot,
       ANDROID_AVD_HOME: avdHome,
       ANDROID_EMULATOR_HOME: avdHome,
       ANDROID_ADB_SERVER_PORT: adbPort,
+      ADB_MDNS: process.env.ADB_MDNS || '0',
+      ...(vendorKeys ? { ADB_VENDOR_KEYS: vendorKeys } : {}),
       ANDROID_EMULATOR_USE_SYSTEM_LIBS: '',
       ...(plan.accel === 'off' ? { ANDROID_I_WANT_MY_TCG: 'yes' } : {}),
       // 驱动声明的环境变量：只放行 ANDROID_/QEMU_/LIBGL_/MESA_/EMUGL_ 前缀（见 drivers.js）
       ...((this._driverEffect && this._driverEffect.env) || {}),
     };
+    // Windows：模拟器内部调用 adb（-change-locale / GMS 探测）会从 PATH 解析，
+    // 可能命中系统里的旧版 adb（如 C:\adb\adb.exe 36.x），把 5044 端口上的自带
+    // 37.x adb server 顶掉，开机后设备一直 offline。把自带 platform-tools 放到
+    // PATH 最前面，保证所有子进程都用同一版 adb。
+    const p = this.provisioner.paths();
+    if (process.platform === 'win32' && p && p.adbExe && fs.existsSync(p.adbExe)) {
+      const pathKey = Object.keys(out).find((k) => k.toLowerCase() === 'path') || 'PATH';
+      const toolsDir = path.dirname(p.adbExe);
+      const cur = String(out[pathKey] || '');
+      if (!cur.toLowerCase().startsWith(toolsDir.toLowerCase())) {
+        out[pathKey] = `${toolsDir};${cur}`;
+      }
+    }
+    return out;
   }
 
   /**
@@ -713,6 +733,15 @@ class EmulatorEngine {
       // 软件后端本来就不用 Vulkan，加上只会多一层不确定性，所以只对 host 生效。
       ...(gpu === 'host' && process.platform === 'win32' && doctor.detectGpuVendor() === 'amd'
         ? ['-feature', '-Vulkan'] : []),
+      // Windows：模拟器 37.x 自带的 netsimd 在部分机器上本地 gRPC 流会失败
+      // （RST_STREAM/GOAWAY http2_error:2），wlan0 一直 NO-CARRIER、拿不到 IP，
+      // 也没有默认网络。关闭 WiFiPacketStream 让 VirtioWifiForwarder 回退到
+      // 内置 hostapd + slirp 链路（AndroidWifi + 10.0.2.x），恢复访客 Wi-Fi/联网。
+      ...(process.platform === 'win32' ? ['-feature', '-WiFiPacketStream'] : []),
+      // 回退后的 VirtioWifi 用户态网络里，slirp 的 IPv6 路径会在访客拿到网络校验
+      // /流量后不久死锁 QEMU（adb shell 全部挂起、模拟器控制台无响应）。在 Wi-Fi
+      // 用户态网络里关闭 IPv6，保留 IPv4 DHCP/DNS/HTTP 正常且虚拟机稳定。
+      ...(process.platform === 'win32' ? ['-wifi-user-mode-options', 'ipv6=off'] : []),
       '-memory', String(memoryMB),
       '-cores', String(cores),
     ];
@@ -732,7 +761,11 @@ class EmulatorEngine {
     // 且会写进 /data，从快照恢复也能保留。
     // 用户可在设置里改成其它 locale 或关掉（engine.locale='off'）。
     const locale = this._guestLocale();
-    if (locale) args.push('-change-locale', locale);
+    // Play 商店镜像没有 su，模拟器执行 -change-locale 时会跑
+    // `adb shell su 0 setprop ...` / `ctl.restart zygote`，在模拟器 37.x 上
+    // 会在开机后不久让 QEMU 死锁（所有 adb shell 挂起、虚拟机卡死）。
+    // AOSP 镜像可继续使用，Play 兼容镜像跳过。
+    if (locale && !this.imageChoice().compat) args.push('-change-locale', locale);
     // DNS：安卓默认用 10.0.2.3（转发到主机 DNS）。主机走 VPN / 公司网 / 某些运营商
     // 时，一次解析能拖到几百毫秒，表现为「页面转圈半天才开始加载」。给一份国内公共
     // DNS 作为首选，失败时系统仍会回退。用户可在设置里关掉（内网域名场景）。
@@ -987,9 +1020,23 @@ class EmulatorEngine {
   }
 
   async _resetAdbServer(adbPort) {
-    let adb = 'adb';
-    try { adb = this.provisioner.adbVersionPath() || 'adb'; } catch (_) { /* 用 PATH 里的 */ }
-    const env = { ...process.env, ANDROID_ADB_SERVER_PORT: String(adbPort) };
+    let adb = '';
+    try { adb = this.provisioner.adbVersionPath() || ''; } catch (_) { adb = ''; }
+    if (!adb || !fs.existsSync(adb)) {
+      // 优先使用随包/运行时自带的 platform-tools，避免 PATH 里的旧版 adb 在专用端口上开 server
+      // 与新版客户端版本不一致（5044 端口卡死 / 无法连接）
+      try {
+        const bundled = path.join(this.locate().root, 'platform-tools', 'adb.exe');
+        if (fs.existsSync(bundled)) adb = bundled;
+      } catch (_) { /* ignore */ }
+    }
+    if (!adb) adb = 'adb';
+    const env = { ...process.env, ANDROID_ADB_SERVER_PORT: String(adbPort), ADB_MDNS: process.env.ADB_MDNS || '0' };
+    if (!env.ADB_VENDOR_KEYS) {
+      const home = process.env.USERPROFILE || process.env.HOME || '';
+      const keyDir = home ? path.join(home, '.android') : '';
+      try { if (keyDir && fs.existsSync(keyDir)) env.ADB_VENDOR_KEYS = keyDir; } catch (_) { /* ignore */ }
+    }
     const run = (args, timeout) => new Promise((resolve) => {
       try {
         execFile(adb, args, { timeout, windowsHide: true, env }, () => resolve());
@@ -1080,7 +1127,7 @@ class EmulatorEngine {
     }
     if (!adb || !fs.existsSync(adb)) adb = 'adb';
     const port = Number(process.env.ANDROID_ADB_SERVER_PORT) || this.adbPort || 5044;
-    const env = { ...process.env, ANDROID_ADB_SERVER_PORT: String(port) };
+    const env = { ...process.env, ANDROID_ADB_SERVER_PORT: String(port), ADB_MDNS: process.env.ADB_MDNS || '0' };
     const sh = (cmd, timeout = 8000) => new Promise((resolve) => {
       try {
         execFile(adb, ['-s', this.serial, 'shell', cmd], { timeout, windowsHide: true, env }, (e, out) => {
@@ -1162,7 +1209,7 @@ class EmulatorEngine {
     }
     if (!adb || !fs.existsSync(adb)) adb = 'adb';
     const port = Number(process.env.ANDROID_ADB_SERVER_PORT) || this.adbPort || 5044;
-    const env = { ...process.env, ANDROID_ADB_SERVER_PORT: String(port) };
+    const env = { ...process.env, ANDROID_ADB_SERVER_PORT: String(port), ADB_MDNS: process.env.ADB_MDNS || '0' };
     const sh = (cmd, timeout = 10000) => new Promise((resolve) => {
       try {
         execFile(adb, ['-s', this.serial, 'shell', cmd], { timeout, windowsHide: true, env }, (e, out) => {

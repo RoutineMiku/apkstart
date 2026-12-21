@@ -529,6 +529,52 @@ const { AdbClient, friendlyInstallError, friendlyLaunchError } = require('../src
     assert(!/ -no-snapshot( |$)/.test(cold), 'wipe 时仍要允许保存新快照（修复网络依赖它）');
   });
 
+  await test('Windows 启动参数：关闭网络模拟器 Wi-Fi 流并禁用回退链路的 IPv6，避免断网与开机卡死', () => {
+    const { EmulatorEngine } = require('../src/core/emulator');
+    const emu = new EmulatorEngine(path.join(__dirname, '..'));
+    const args = emu.buildArgs({ gpu: 'swangle', memoryMB: 2048, cores: 2, snapshot: true });
+    const valuesOf = (flag) => args.flatMap((a, i) => (a === flag ? [String(args[i + 1])] : []));
+    if (process.platform === 'win32') {
+      assert(valuesOf('-feature').includes('-WiFiPacketStream'), 'Windows 应关闭 WiFiPacketStream 避开失败的 netsimd gRPC');
+      assert(valuesOf('-wifi-user-mode-options').includes('ipv6=off'), '回退后的 slirp Wi-Fi 应关闭 IPv6 防止 QEMU 死锁');
+    }
+  });
+
+  await test('Play 商店兼容镜像跳过 -change-locale，AOSP / 自定义镜像保留', () => {
+    const { EmulatorEngine } = require('../src/core/emulator');
+    const emu = new EmulatorEngine(path.join(__dirname, '..'));
+    emu._guestLocale = () => 'zh-CN';
+    emu.imageChoice = () => ({ compat: true, api: 34, tag: 'google_apis_playstore', dir: '', abi: 'x86_64' });
+    assert(!emu.buildArgs({ gpu: 'swangle' }).includes('-change-locale'), 'Play 商店镜像没有 su，-change-locale 会卡死开机');
+    emu.imageChoice = () => ({ compat: false, api: 34, tag: 'default', dir: '', abi: 'x86_64' });
+    const aosp = emu.buildArgs({ gpu: 'swangle' });
+    assert(aosp.includes('-change-locale') && aosp[aosp.indexOf('-change-locale') + 1] === 'zh-CN', 'AOSP 镜像应继续注入系统语言');
+  });
+
+  await test('模拟器子进程环境默认关闭 adb mDNS，并把自带 platform-tools 放到 PATH 最前', () => {
+    const { EmulatorEngine } = require('../src/core/emulator');
+    const tmp = path.join(os.tmpdir(), `apkstart-env-test-${Date.now()}`);
+    const adbDir = path.join(tmp, 'platform-tools');
+    const adbExe = path.join(adbDir, process.platform === 'win32' ? 'adb.exe' : 'adb');
+    fs.mkdirSync(adbDir, { recursive: true });
+    fs.writeFileSync(adbExe, '');
+    const emu = Object.create(EmulatorEngine.prototype);
+    emu.provisioner = { paths: () => ({ avdHome: tmp, adbExe }) };
+    const prev = process.env.ADB_MDNS;
+    try {
+      delete process.env.ADB_MDNS;
+      const env = emu.env(tmp, { adbPort: 5044 });
+      assert(env.ADB_MDNS === '0', '默认应关闭 adb mDNS 发现');
+      if (process.platform === 'win32') {
+        const pathKey = Object.keys(env).find((k) => k.toLowerCase() === 'path') || 'PATH';
+        assert(String(env[pathKey]).toLowerCase().startsWith(adbDir.toLowerCase()), '自带 platform-tools 必须排在 PATH 最前');
+      }
+    } finally {
+      if (prev === undefined) delete process.env.ADB_MDNS; else process.env.ADB_MDNS = prev;
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
+  });
+
   // 窗口代理脚本里有大量中文注释。PowerShell 5.1 读「无 BOM 的 UTF-8」会按 ANSI 解码，
   // 中文变成乱码后可能把 C# 注释和下一行代码并成一行 —— Add-Type 直接编译失败，
   // 表现就是「窗口代理启动失败 / 应用窗口不嵌入」。这个坑踩过一次，用测试钉住。

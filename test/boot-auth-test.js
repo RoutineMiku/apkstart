@@ -128,6 +128,18 @@ const adbDevices = (line) => `List of devices attached\n${line}\n`;
     const src = fs.readFileSync(path.join(__dirname, '..', 'src', 'core', 'adb.js'), 'utf8');
     assert.ok(/ADB_VENDOR_KEYS/.test(src), '必须显式指定 adb 公钥目录');
   });
+  await atest('adb 环境变量默认关闭 mDNS 发现（ADB_MDNS=0），并保留显式配置', () => {
+    const c = Object.create(AdbClient.prototype);
+    const prev = process.env.ADB_MDNS;
+    try {
+      delete process.env.ADB_MDNS;
+      assert.equal(c._adbEnv().ADB_MDNS, '0');
+      process.env.ADB_MDNS = '1';
+      assert.equal(c._adbEnv().ADB_MDNS, '1');
+    } finally {
+      if (prev === undefined) delete process.env.ADB_MDNS; else process.env.ADB_MDNS = prev;
+    }
+  });
 
   console.log('\n[issue #162 附带：快照保存假成功]');
   const { EmulatorEngine } = require('../src/core/emulator');

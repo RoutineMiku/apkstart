@@ -285,10 +285,11 @@ const base = () => ({
     };
     const args = emu.buildArgs({ gpu: 'host', accel: 'auto', memoryMB: 4096, cores: 4 });
     const at = (flag) => args[args.indexOf(flag) + 1];
+    const featureValues = args.flatMap((a, i) => (a === '-feature' ? [String(args[i + 1])] : []));
     assert.equal(at('-gpu'), 'swangle', '驱动没盖住 -gpu');
     assert.equal(at('-accel'), 'off', 'forceTcg 没转成 -accel off');
     assert.equal(args.filter((a) => a === '-gpu').length, 1, '-gpu 出现两次（驱动里那份没跳过）');
-    assert.equal(at('-feature'), 'Vulkan');
+    assert(featureValues.includes('Vulkan'), '驱动声明的 -feature Vulkan 没被带上');
     const env = emu.env(ROOT, { accel: 'off' });
     assert.equal(env.ANDROID_EMU_TEST, '1');
     const ini = emu._iniWithDrivers('hw.gpu.mode=host\nhw.keyboard=yes\n');

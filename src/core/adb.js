@@ -311,6 +311,9 @@ class AdbClient {
 
   _adbEnv() {
     const env = { ...process.env, ANDROID_ADB_SERVER_PORT: process.env.ANDROID_ADB_SERVER_PORT || '5044' };
+    // Windows 上 adb server 的 mDNS（openscreen）发现可能卡死，拖住 adb shell/connect，
+    // 也会影响模拟器开机后的内部 adb 调用，默认关闭。
+    if (!env.ADB_MDNS) env.ADB_MDNS = '0';
     // Play 商店镜像会强制 ADB 授权：host 的 adb server 与 guest 的 adbd 必须用同一把
     // adbkey。官方做法是 adb/emulator 共用 %USERPROFILE%\.android\adbkey{,.pub}，
     // emulator 启动时把 adbkey.pub 烤进 guest 的 /data/misc/adb/adb_keys。
