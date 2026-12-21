@@ -1170,6 +1170,10 @@ class Provisioner {
       const s = store.getSettings();
       if (s.adbPath && fs.existsSync(s.adbPath)) return s.adbPath;
     } catch (_) { /* ignore */ }
+    try {
+      const p = this.paths();
+      if (p.adbExe && fs.existsSync(p.adbExe)) return p.adbExe;
+    } catch (_) { /* ignore */ }
     return '';
   }
 

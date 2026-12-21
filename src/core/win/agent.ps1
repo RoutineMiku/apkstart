@@ -127,6 +127,8 @@ public class ApkAgent
     static volatile bool _quiet = true;
     static volatile bool _perfMode = false;
     static volatile bool _detachedMode = false;
+    static int _layX = 0, _layY = 0, _layW = 0, _layH = 0;
+    static bool _hasLay = false;
     static long _bootHideSweep = 0;
     // 控制台黑窗专用扫描时间戳。emulator 拉起 qemu 时 Windows 会给这个控制台
     // 新开一个窗口（Win11 上是 Windows Terminal），它只活 200~300ms；主巡检
@@ -616,6 +618,18 @@ public class ApkAgent
         // 也不该按宿主客户区去 Fit。这里直接跳过所有压制逻辑。
         if (_detachedMode)
         {
+            // 窗口重建/模拟器换向重启后旧句柄会失效：只判断 _emu != 0 会让后续
+            // show/layout 作用在死句柄上却回报成功，用户看到的是「窗口没出来」。
+            if (_emu == IntPtr.Zero || !IsWindow(_emu))
+            {
+                _emu = FindEmulatorAnywhere();
+                if (_emu != IntPtr.Zero)
+                {
+                    ShowWindow(_emu, 5);
+                    if (_hasLay)
+                        SetWindowPos(_emu, HWND_TOP, _layX, _layY, _layW, _layH, SWP_SHOWWINDOW);
+                }
+            }
             // Qt 在分辨率变化/窗口重建时会把标题改回 "Android Emulator - ..."。
             // 每轮巡检补设一次，保证任务栏里始终是 ApkStart（或应用名）。
             if (_ourTitle.Length > 0 && _emu != IntPtr.Zero
@@ -807,7 +821,7 @@ public class ApkAgent
 
     static void Detach()
     {
-        if (_emu == IntPtr.Zero) return;
+        if (_emu == IntPtr.Zero || !IsWindow(_emu)) return;
         SetParent(_emu, IntPtr.Zero);
         uint style = (uint)GetWindowLong(_emu, GWL_STYLE);
         style &= ~WS_CHILD;
@@ -856,7 +870,7 @@ public class ApkAgent
     // 按完键再还回去。
     static void Rotate(string dir)
     {
-        if (_emu == IntPtr.Zero) _emu = FindEmulator();
+        if (_emu == IntPtr.Zero || !IsWindow(_emu)) _emu = FindEmulator();
         if (_emu == IntPtr.Zero) return;
         // keybd_event feeds the SYSTEM input queue, so if we are not the foreground
         // window the Ctrl+Left lands in whatever the user is typing in (WeChat's input
@@ -1337,7 +1351,7 @@ public class ApkAgent
                         // 独立窗口模式由 layout 负责摆放，这里绝不能再走 Fit 的嵌入路径
                         if (!_detachedMode)
                         {
-                            if (_emu == IntPtr.Zero) _emu = FindEmulatorAnywhere();
+                            if (_emu == IntPtr.Zero || !IsWindow(_emu)) _emu = FindEmulatorAnywhere();
                             Fit((int)L(line, "x"), (int)L(line, "y"), (int)L(line, "w"), (int)L(line, "h"), false, (int)L(line, "clipTop"));
                         }
                         Reply(sock, "{\"ok\":true}");
@@ -1350,7 +1364,7 @@ public class ApkAgent
                     }
                     else if (cmd == "hide")
                     {
-                        if (_emu != IntPtr.Zero) ShowWindow(_emu, 0);
+                        if (_emu != IntPtr.Zero && IsWindow(_emu)) ShowWindow(_emu, 0);
                         Reply(sock, "{\"ok\":true}");
                     }
                     else if (cmd == "perf")
@@ -1364,9 +1378,10 @@ public class ApkAgent
                         // 独立窗口模式下 Detach() 会把 _emu 清空（它按「嵌入结束」处理），
                         // 所以这里要重新找一次，否则 show/layout 全部作用在空句柄上，
                         // 表现就是「切独立窗口后模拟器窗口不见了」。
-                        if (_emu == IntPtr.Zero) _emu = FindEmulatorAnywhere();
+                        if (_emu == IntPtr.Zero || !IsWindow(_emu)) _emu = FindEmulatorAnywhere();
                         if (_emu != IntPtr.Zero) ShowWindow(_emu, 5);
-                        Reply(sock, "{\"ok\":" + (_emu != IntPtr.Zero ? "true" : "false") + "}");
+                        bool shownOk = _emu != IntPtr.Zero && IsWindow(_emu);
+                        Reply(sock, "{\"ok\":" + (shownOk ? "true" : "false") + "}");
                     }
                     else if (cmd == "detach")
                     {
@@ -1377,7 +1392,7 @@ public class ApkAgent
                         // 独立模式可能从没 embed 过（_emu 还是 0），先找一次，
                         // 否则 Detach 会直接 return，后续 show/layout 全部作用在空句柄上。
                         // 从嵌入切到独立窗口时它还是宿主的子窗口，顶层里找不到
-                        if (_emu == IntPtr.Zero) _emu = FindEmulatorAnywhere();
+                        if (_emu == IntPtr.Zero || !IsWindow(_emu)) _emu = FindEmulatorAnywhere();
                         Detach();
                         Reply(sock, "{\"ok\":true,\"emu\":" + _emu.ToInt64() + "}");
                     }
@@ -1389,8 +1404,8 @@ public class ApkAgent
                         string t = S(line, "text");
                         if (t.Length == 0) t = "ApkStart";
                         _ourTitle = t;
-                        if (_emu == IntPtr.Zero) _emu = FindEmulator();
-                        bool ok = _emu != IntPtr.Zero && SetWindowTextW(_emu, t);
+                        if (_emu == IntPtr.Zero || !IsWindow(_emu)) _emu = FindEmulator();
+                        bool ok = _emu != IntPtr.Zero && IsWindow(_emu) && SetWindowTextW(_emu, t);
                         Reply(sock, "{\"ok\":" + (ok ? "true" : "false") + "}");
                     }
                     else if (cmd == "icon")
@@ -1398,7 +1413,7 @@ public class ApkAgent
                         // 给模拟器原生窗口设图标（独立窗口模式下任务栏/Alt+Tab 显示当前应用图标，
                         // 而不是 Google 模拟器的默认绿机器人）。传 ICO/PNG 绝对路径。
                         string f = S(line, "file");
-                        if (_emu == IntPtr.Zero) _emu = FindEmulator();
+                        if (_emu == IntPtr.Zero || !IsWindow(_emu)) _emu = FindEmulator();
                         bool ok = false;
                         if (f.Length > 0 && System.IO.File.Exists(f))
                         {
@@ -1428,18 +1443,22 @@ public class ApkAgent
                         // 独立窗口模式：模拟器窗口是系统原生窗口，这里只把它摆到
                         // 指定屏幕矩形（不 SetParent）。方向/缩放/输入都交给它自己，
                         // 因此不会出现嵌入模式那套黑边、坐标错位、铺不满的问题。
-                        if (_emu == IntPtr.Zero) _emu = FindEmulatorAnywhere();
-                        if (_emu == IntPtr.Zero)
+                        if (_emu == IntPtr.Zero || !IsWindow(_emu)) _emu = FindEmulatorAnywhere();
+                        if (_emu == IntPtr.Zero || !IsWindow(_emu))
                         {
                             Reply(sock, "{\"ok\":false,\"error\":\"no-emu\"}");
                         }
                         else
                         {
+                            _layX = (int)L(line, "x");
+                            _layY = (int)L(line, "y");
+                            _layW = (int)L(line, "w");
+                            _layH = (int)L(line, "h");
+                            _hasLay = true;
                             // 先确保它是可见的顶层窗口（WS_CHILD 已被 Detach 摘掉）
                             ShowWindow(_emu, 5);
                             SetWindowPos(_emu, HWND_TOP,
-                                (int)L(line, "x"), (int)L(line, "y"),
-                                (int)L(line, "w"), (int)L(line, "h"),
+                                _layX, _layY, _layW, _layH,
                                 SWP_SHOWWINDOW);
                             Reply(sock, "{\"ok\":true}");
                         }
