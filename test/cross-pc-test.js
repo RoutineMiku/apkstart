@@ -109,7 +109,7 @@ const read = (...p) => fs.readFileSync(path.join(__dirname, '..', ...p), 'utf8')
   test('主窗口/手册窗口都经过 fitWindow', () => {
     const geo = read('src', 'core', 'geometry.js');
     assert(/function fitWindow/.test(geo), 'geometry 应提供 fitWindow');
-    assert(/module\.exports\s*=\s*\{\s*physicalRect,\s*fitWindow\s*\}/.test(geo), '要导出');
+    assert(/module\.exports\s*=\s*\{\s*physicalRect,\s*fitWindow,\s*fitPanel\s*\}/.test(geo), '要导出');
     const start = main.indexOf('function createWindow(');
     assert(/fitWindow\(/.test(main.slice(start, start + 1200)));
   });

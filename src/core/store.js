@@ -145,7 +145,7 @@ const DEFAULT_SETTINGS = {
     // Magisk（面具）root：默认关闭。用户自备 Magisk App 修补过的 ramdisk.img，
     // 填到 ramdiskPath 并打开 enabled，开机时以 -ramdisk 加载（见 core/magisk.js）。
     magisk: { enabled: false, ramdiskPath: '' },
-    // 渲染分辨率：越低越流畅、越省电；auto = 按加速状态选 720x1280 / 540x960
+    // 渲染分辨率：越低越流畅、越省电；auto = 按加速状态选 FHD 1080x1920 / 1920x1080 或 540x960
     renderSize: 'auto',
     // 网络加速：给模拟器指定国内公共 DNS。安卓默认的 10.0.2.3 要走主机 DNS，
     // VPN / 公司网 / 某些运营商下解析会拖到几百毫秒，视频类应用首屏会明显发卡。
@@ -249,8 +249,8 @@ const DEFAULT_SETTINGS = {
     density: 0,              // 0 = 按分辨率自动推导
     rememberBounds: true,    // 记住每个应用的窗口位置/大小
     autoFullscreenOnLaunch: false,
-    // 横屏 = 把 AVD 物理面板换成 1280x720 并重启（唯一能得到正立+铺满的方式）。
-    // 持久化在这里，重启 ApkStart 后仍按这个方向开机。
+    // 横屏 = 把 AVD 物理面板换成横屏（FHD 1920x1080 / 720p 等按画质设置）并重启，
+    // 这是唯一能得到正立+铺满的方式。持久化在这里，重启 ApkStart 后仍按这个方向开机。
     landscape: false,
     // 屏幕方向策略：
     //   auto      = 按应用自己声明的方向自动换物理面板（推荐，只有这样画面才能铺满窗口）
@@ -366,8 +366,8 @@ function deepMerge(base, patch) {
  *   save     ：2 vCPU + 低优先级 + 540x960，老笔记本 / 挂机用；
  *   balanced ：vCPU 取物理核的一半（2~4）+ 让出前台 + 720x1280；
  *   smooth   ：不限制 vCPU + 与前台同优先级 + 720x1280，视频与游戏优先。
- * 分辨率先不动 1080p：quickboot 快照指纹与它绑定，改一次就要重冷启动，而 720p
- * 在手机比例的窗口里已经看不出区别，性能却差一档。
+ * 显式档位保持 720p（省性能）；均衡档的 auto 默认在有加速时走 FHD 1080p。
+ * 分辨率变化会改变 quickboot 快照指纹，只作废旧快照、不清用户数据。
  */
 function resourcePreset(mode) {
   switch (String(mode || '')) {

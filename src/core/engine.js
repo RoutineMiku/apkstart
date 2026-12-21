@@ -17,6 +17,7 @@ const { t } = require('./i18n');
 const { Provisioner } = require('./provision');
 const { EmulatorEngine } = require('./emulator');
 const doctor = require('./doctor');
+const displayCore = require('./display');
 const container = require('./container');
 const backends = require('./backends');
 
@@ -1296,10 +1297,17 @@ class Runtime {
     }
     // 没躺倒 ≠ 状态就对。平板排版依赖两个易丢的运行时状态：
     //   - mSetIgnoreOrientationRequest（横屏时必须为 true，否则面板会被应用方向带歪）
-    //   - wm density 覆盖为 190（720 宽 → sw606dp ≥ 600dp 才走平板排版）
+    //   - wm density 覆盖为自适应平板密度（按面板短边保持约 606dp ≥ 600dp 平板断点：
+    //     720 宽 → 190dpi，FHD 1080 短边 → 285dpi）
     // 这两项一旦丢失，会退回手机形态 —— 正是「平板模式不稳定」的表现。
     // 这里做一次轻量校验，缺哪个补哪个（都是幂等命令，正常情况不写）。
-    const densityWanted = (this.settings.display || {}).tabletMode !== false ? 190 : null;
+    let densityWanted = null;
+    if ((this.settings.display || {}).tabletMode !== false) {
+      const szOut = await c.shell('wm size', { timeout: 6000 }).catch(() => '');
+      const phys = /Physical size:\s*(\d+)x(\d+)/.exec(String(szOut));
+      const shortSide = phys ? Math.min(Number(phys[1]), Number(phys[2])) : 720;
+      densityWanted = displayCore.tabletDensity(shortSide);
+    }
     let ignoreOk = true;
     if (wantLand) {
       const win = await c.shell('dumpsys window | grep -oE "mSetIgnoreOrientationRequest=(true|false)"', { timeout: 8000 }).catch(() => '');

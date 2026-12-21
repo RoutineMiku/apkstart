@@ -19,7 +19,7 @@ const fs = require('fs');
 const path = require('path');
 // 只 require 零依赖的纯换算模块——CI 用 ELECTRON_SKIP_BINARY_DOWNLOAD=1，
 // 直接 require appwin.js 会因 electron 二进制缺失而抛错（这正是本测试最初的坑）。
-const { physicalRect, fitWindow } = require('../src/core/geometry');
+const { physicalRect, fitWindow, fitPanel } = require('../src/core/geometry');
 
 let passed = 0;
 let failed = 0;
@@ -116,6 +116,56 @@ function test(name, fn) {
     assert.equal(box.height, 740);
   });
 
+  console.log('\n[独立窗口 · 按工作区自适应（FHD/2K/小屏）]');
+
+  test('2560×1400 @100%（原生窗口）：明显大于旧 1280 上限，且完整落在工作区', () => {
+    const area = { x: 0, y: 0, w: 2560, h: 1400 };
+    const box = fitPanel(area, 16 / 9, { fullscreen: false });
+    assert.ok(box.w > 2000 && box.h > 1150, `应自适应放大，实际 ${box.w}x${box.h}`);
+    assert.ok(Math.abs(box.w / box.h - 16 / 9) < 0.02, `比例应保持 16:9，实际 ${box.w / box.h}`);
+    assert.ok(box.x >= 0 && box.y >= 0 && box.x + box.w <= area.w && box.y + box.h <= area.h,
+      `不得超出工作区：${JSON.stringify(box)}`);
+  });
+
+  test('1920×1040 @100%（FHD 屏）：按工作区铺满而不溢出', () => {
+    const area = { x: 0, y: 0, w: 1920, h: 1040 };
+    const box = fitPanel(area, 16 / 9, { fullscreen: false });
+    assert.ok(box.w > 1650 && box.h > 930, `FHD 屏窗口应接近工作区，实际 ${box.w}x${box.h}`);
+    assert.ok(box.x + box.w <= area.w && box.y + box.h <= area.h);
+  });
+
+  test('1366×728 @100% / 911×512 @150%：小屏自动收缩且不超界', () => {
+    for (const area of [
+      { x: 0, y: 0, w: 1366, h: 728 },
+      { x: 0, y: 0, w: 911, h: 512 },
+    ]) {
+      const box = fitPanel(area, 16 / 9, { fullscreen: false });
+      assert.ok(box.w > 0 && box.h > 0);
+      assert.ok(box.x >= area.x && box.y >= area.y
+        && box.x + box.w <= area.x + area.w && box.y + box.h <= area.y + area.h,
+      `小屏超界：${JSON.stringify(box)}`);
+    }
+  });
+
+  test('副屏负坐标 / 4K @150%（逻辑 2560×1400）都居中且不越界', () => {
+    const sec = { x: -1920, y: 129, w: 1920, h: 1040 };
+    const b1 = fitPanel(sec, 16 / 9, { fullscreen: false });
+    assert.ok(b1.x >= -1920 && b1.x + b1.w <= 0 && b1.y >= 129 && b1.y + b1.h <= 1169);
+    assert.equal(b1.x, Math.round(sec.x + (sec.w - b1.w) / 2));
+    const uhd = { x: 0, y: 0, w: 2560, h: 1400 };
+    const b2 = fitPanel(uhd, 16 / 9, { fullscreen: true });
+    assert.ok(b2.h === uhd.h || b2.w === uhd.w, '全屏应贴合工作区一边');
+    assert.ok(b2.x >= 0 && b2.y >= 0 && b2.x + b2.w <= uhd.w && b2.y + b2.h <= uhd.h);
+  });
+
+  test('竖屏面板（9:16）在全屏模式下按高度居中，不留错位', () => {
+    const area = { x: 0, y: 0, w: 2560, h: 1400 };
+    const box = fitPanel(area, 9 / 16, { fullscreen: true });
+    assert.equal(box.h, 1400);
+    assert.ok(Math.abs(box.w - Math.round(1400 * 9 / 16)) <= 1, JSON.stringify(box));
+    assert.ok(box.x > 0 && box.x + box.w <= area.w);
+  });
+
   console.log('\n[源码级 · 主窗口按工作区收敛]');
   const mainSrc = fs.readFileSync(path.join(__dirname, '..', 'src', 'main.js'), 'utf8');
 
@@ -182,6 +232,24 @@ function test(name, fn) {
     const body = src.slice(start, start + 600);
     assert(/agent\.layout\(this\._physical\(/.test(body),
       '还原到默认尺寸的路径也要换算');
+  });
+
+  test('独立窗口改用 fitPanel 自适应，不再写死 1280×1000 上限', () => {
+    const start = src.indexOf('async openDetached(');
+    const body = src.slice(start, src.indexOf('async embed(', start));
+    assert(/fitPanel\(/.test(body), 'openDetached 必须调用 fitPanel');
+    assert(!/maxW\s*=\s*Math\.min\([^)]*1280\)/.test(src), '不能再写死 1280 宽上限');
+    assert(!/maxH\s*=\s*Math\.min\([^)]*1000\)/.test(src), '不能再写死 1000 高上限');
+  });
+
+  test('独立窗口首帧后补贴合 + 窗口代理按面板比例扣掉标题栏/边框', () => {
+    assert(/async refitDetached\(\)/.test(src), 'appwin 需要 refitDetached 供首帧后落定窗口尺寸');
+    assert(/_scheduleRefit\(/.test(src), 'openDetached 后需要延迟补贴合（避免跨屏 DPI/Qt 重算成小窗）');
+    assert(/refitDetached\(\)/.test(mainSrc), 'main.js 首帧收尾后要触发一次独立窗口补贴合');
+    const agentSrc = fs.readFileSync(path.join(__dirname, '..', 'src', 'core', 'agent.js'), 'utf8');
+    assert(/async layout\(rect, ratio/.test(agentSrc), 'agent.layout 需要接收面板比例');
+    const ps1 = fs.readFileSync(path.join(__dirname, '..', 'src', 'core', 'win', 'agent.ps1'), 'utf8');
+    assert(/D\(line, "ratio"\)/.test(ps1), '窗口代理 layout 需要按面板比例扣掉标题栏/边框并居中');
   });
 
   test('嵌入模式 _rect() 仍保留自己的 sf 换算（未被本次改动破坏）', () => {
