@@ -12,7 +12,7 @@ const path = require('path');
 const { pathToFileURL } = require('url');
 const { hookOptions } = require('./pointer');
 const store = require('./store');
-const { physicalRect } = require('./geometry');
+const { physicalRect, fitPanel } = require('./geometry');
 const { t } = require('./i18n');
 
 const TITLEBAR_H = 38;
@@ -92,6 +92,15 @@ class AppWindow {
    * 所以要按面板方向校正（横屏时宽 > 高，比值 > 1）。
    */
   _panelRatio() {
+    // 独立窗口模式下壳窗口是隐藏的，bounds 可能还停在竖屏默认值，且包含 38px 标题栏；
+    // 直接拿 bounds 算比例会偏 3%，Qt 按面板比例校正后窗口就会偏扁。
+    // this.portrait 已按当前方向传入（横屏 {w:宽, h:高}），直接用面板真实宽高比。
+    const p = this.portrait;
+    if (p && p.w > 0 && p.h > 0) {
+      const long = Math.max(p.w, p.h);
+      const short = Math.min(p.w, p.h);
+      return (this.state && this.state.landscape) ? long / short : short / long;
+    }
     const b = this.win ? this.win.getBounds() : this._area();
     if (b && b.width > 0 && b.height > 0) {
       // 横屏面板下，壳窗口的 bounds 可能还是竖的（detached 模式 hide 了），
@@ -352,6 +361,7 @@ class AppWindow {
     // 把原因记下来：否则上层日志只能打一个 "unknown"，完全看不出是「窗口没了」
     // 还是「模拟器窗口找不到」。
     if (!this.isOpen) { this.lastEmbedError = 'shell-closed'; return false; }
+    this._pendingRect = null;
     // 真正开始接管，等待标记到此为止（下一轮 pre-attach 可以正常重试）
     this.waitingForRestart = false;
     // 壳窗口在独立模式下绝不能露脸（它没有内容，只会是一块黑）。
@@ -395,41 +405,34 @@ class AppWindow {
     // 屏幕，铺满不会留黑边 —— 这也是横屏比竖屏更值得用全屏的原因。
     const area = this._area();
     const ratio = this._panelRatio();
-    let w;
-    let h;
-    let x;
-    let y;
+    let box;
     if (this._wantFullscreen) {
-      // 「铺满」也要守住面板比例。竖屏面板（720x1280）塞进 1920x1080 的屏幕时，
-      // 直接把窗口设成 area.w × area.h，Qt 会按比例把它缩回去，但位置仍留在
-      // area 左上角 —— 用户看到的是贴在屏幕左上角的一条竖窗，而不是"全屏"。
-      // 这里按比例取最大可用矩形并居中，横屏面板本来比例贴合，效果就是真正的铺满。
-      const fitW = Math.min(area.w, Math.round(area.h * ratio));
-      w = fitW;
-      h = Math.round(fitW / ratio);
-      x = Math.round(area.x + (area.w - w) / 2);
-      y = Math.round(area.y + (area.h - h) / 2);
+      // 「铺满」也要守住面板比例。竖屏面板塞进横屏工作区时直接设 area.w × area.h
+      // 会被 Qt 按比例缩回并停在左上角；按比例取最大可用矩形并居中才是真铺满。
+      box = fitPanel(area, ratio, { fullscreen: true });
       // 同步全屏标记，否则第一次点「最大化」按钮会误判为「进入全屏」而不是还原。
       this._detachedFullscreen = true;
     } else {
+      // 不再写死 1280×1000 逻辑像素上限：按当前显示器工作区自适应缩放并居中，
+      // FHD/2K/4K 自动变大，小屏 / 高缩放自动缩小，始终完整落在工作区内。
       this._detachedFullscreen = false;
-      const maxH = Math.min(area.h - 140, 1000);
-      const maxW = Math.min(area.w - 80, 1280);
-      w = maxW;
-      h = Math.round(w / ratio);
-      if (h > maxH) { h = maxH; w = Math.round(h * ratio); }
-      x = Math.round(area.x + (area.w - w) / 2);
-      y = Math.round(area.y + 60);
+      box = fitPanel(area, ratio, { fullscreen: false });
     }
-    // area/x/y/w/h 都是 Electron 的 DIP 逻辑像素，而窗口代理的 SetWindowPos 收
+    // area/box 都是 Electron 的 DIP 逻辑像素，而窗口代理的 SetWindowPos 收
     // 物理像素。150% 缩放下不换算，窗口就只有 2/3 大并偏左上角——即 issue #99
     // 的「显示一半」。_rect()（嵌入模式）早已乘过 sf，这里补齐独立模式的缺口。
-    const lay = await this.agent.layout(this._physical({ x, y, w, h }, area.sf))
+    const lay = await this.agent.layout(this._physical(box, area.sf), ratio)
       .catch((e) => ({ ok: false, error: e.message }));
     this._detachedDebug += ` layout=${JSON.stringify(lay)}`;
     this.lastEmbedError = this._detachedDebug;
     this.lastEmbedOk = false;
-    return !!(lay && lay.ok !== false);
+    const ok = !!(lay && lay.ok !== false);
+    if (ok) {
+      // 独立窗口刚创建 / 刚跨屏（不同 DPI）时，Qt 有时会在我们 layout 之后再按
+      // 默认尺寸（如 480x300）重算一次几何。稍后再贴合一次，等窗口稳定后落定。
+      this._scheduleRefit(1500);
+    }
+    return ok;
   }
 
   async embed() {
@@ -574,14 +577,22 @@ class AppWindow {
       if (this._detachedFullscreen) {
         // 还原：回到全屏前记住的尺寸（如果有的话），否则用默认按比例居中
         this._detachedFullscreen = false;
+        this._wantFullscreen = false;
         if (this._preFullscreenRect) {
+          const prev = this._preFullscreenRect;
           await this.agent.layout(this._preFullscreenRect).catch(() => {});
           this._preFullscreenRect = null;
+          // 跨不同 DPI 的显示器还原时，Windows/Qt 的 WM_DPICHANGED 可能把尺寸又改回
+          // 全屏尺寸；延迟按原矩形再落定一次（_pendingRect 优先于重新计算的工作区）。
+          this._pendingRect = prev;
+          this._scheduleRefit(350);
         } else {
           await this.openDetachedLayoutOnly(area);
+          this._scheduleRefit(350);
         }
       } else {
         // 全屏前记住当前窗口位置和大小，还原时用
+        this._pendingRect = null;
         try {
           const probe = await this.agent.probe().catch(() => null);
           if (probe && probe.w > 0 && probe.h > 0) {
@@ -589,17 +600,15 @@ class AppWindow {
           }
         } catch (_) { /* 拿不到就还原时用默认 */ }
         this._detachedFullscreen = true;
+        this._wantFullscreen = true;
         // 同 openDetached：全屏也要守住面板比例并居中，否则竖屏应用会被
         // Qt 按比例缩回去、停在左上角。
         const ratio = this._panelRatio();
-        const fitW = Math.min(area.w, Math.round(area.h * ratio));
-        const fitH = Math.round(fitW / ratio);
-        await this.agent.layout(this._physical({
-          x: Math.round(area.x + (area.w - fitW) / 2),
-          y: Math.round(area.y + (area.h - fitH) / 2),
-          w: fitW,
-          h: fitH,
-        }, area.sf)).catch(() => {});
+        const box = fitPanel(area, ratio, { fullscreen: true });
+        await this.agent.layout(this._physical(box, area.sf), ratio).catch(() => {});
+        // 从 125%/150% 屏跨到另一块 DPI 不同的屏时，先把窗口移过去后 Qt 可能套用
+        // WM_DPICHANGED 建议矩形覆盖尺寸；延迟再按目标全屏矩形落定一次。
+        this._scheduleRefit(350);
       }
       return;
     }
@@ -613,17 +622,40 @@ class AppWindow {
    * 的尺寸计算逻辑。抽出来避免重复一遍 detach 流程。
    */
   async openDetachedLayoutOnly(area) {
-    const maxH = Math.min(area.h - 140, 1000);
-    const maxW = Math.min(area.w - 80, 1280);
+    // 与 openDetached 共用自适应逻辑：还原时也按工作区铺放，不再退回小尺寸上限。
     const ratio = this._panelRatio();
-    let w = maxW;
-    let h = Math.round(w / ratio);
-    if (h > maxH) { h = maxH; w = Math.round(h * ratio); }
-    await this.agent.layout(this._physical({
-      x: Math.round(area.x + (area.w - w) / 2),
-      y: Math.round(area.y + 60),
-      w, h,
-    }, area.sf)).catch(() => {});
+    const box = fitPanel(area, ratio, { fullscreen: false });
+    await this.agent.layout(this._physical(box, area.sf), ratio).catch(() => {});
+  }
+
+  /** 窗口代理启动/跨屏后 Qt 可能重新套默认尺寸，延迟补一次贴合让最终尺寸稳定 */
+  _scheduleRefit(ms = 1500) {
+    if (this._refitTimer) clearTimeout(this._refitTimer);
+    this._refitTimer = setTimeout(() => {
+      this._refitTimer = null;
+      this.refitDetached().catch(() => {});
+    }, ms);
+    if (this._refitTimer && typeof this._refitTimer.unref === 'function') this._refitTimer.unref();
+  }
+
+  /** 按当前工作区与面板比例重新调整独立窗口（全屏 / 窗口状态跟随当前模式） */
+  async refitDetached() {
+    if (!this.isOpen || !this.detachedMode) return false;
+    // 从全屏还原时记下的原窗口矩形优先用它本身，不按光标所在屏重算
+    if (this._pendingRect && !this._wantFullscreen) {
+      const rect = this._pendingRect;
+      this._pendingRect = null;
+      const lay = await this.agent.layout(rect).catch((e) => ({ ok: false, error: e.message }));
+      return !!(lay && lay.ok !== false);
+    }
+    const area = this._area();
+    const ratio = this._panelRatio();
+    const full = !!this._wantFullscreen;
+    const box = fitPanel(area, ratio, { fullscreen: full });
+    this._detachedFullscreen = full;
+    const lay = await this.agent.layout(this._physical(box, area.sf), ratio)
+      .catch((e) => ({ ok: false, error: e.message }));
+    return !!(lay && lay.ok !== false);
   }
 
   minimize() {

@@ -1096,6 +1096,21 @@ public class ApkAgent
         return long.TryParse(line.Substring(i, j - i), out v) ? v : 0;
     }
 
+    static double D(string line, string key)
+    {
+        string pat = "\"" + key + "\"";
+        int i = line.IndexOf(pat, StringComparison.Ordinal);
+        if (i < 0) return 0;
+        i = line.IndexOf(':', i + pat.Length);
+        if (i < 0) return 0;
+        i++;
+        while (i < line.Length && (line[i] == ' ' || line[i] == '\"')) i++;
+        int j = i;
+        while (j < line.Length && (char.IsDigit(line[j]) || line[j] == '-' || line[j] == '.')) j++;
+        double v;
+        return double.TryParse(line.Substring(i, j - i), NumberStyles.Float, CultureInfo.InvariantCulture, out v) ? v : 0;
+    }
+
     static string S(string line, string key)
     {
         string pat = "\"" + key + "\":\"";
@@ -1435,12 +1450,47 @@ public class ApkAgent
                         }
                         else
                         {
+                            int tx = (int)L(line, "x");
+                            int ty = (int)L(line, "y");
+                            int tw = (int)L(line, "w");
+                            int th = (int)L(line, "h");
+                            // 目标矩形是按面板比例算的窗口外框；但 Windows 的标题栏/边框
+                            // 不参与客户端 16:9，直接按外框 16:9 设置会被 Qt 把宽度夹窄并偏左。
+                            // 这里按当前窗口实测的边框/标题栏尺寸，把目标框换算成：框内居中
+                            // 放置一块严格符合面板比例的最大客户区。
+                            double ratio = D(line, "ratio");
+                            if (ratio > 0.01 && tw > 0 && th > 0)
+                            {
+                                RECT wr, cr;
+                                if (GetWindowRect(_emu, out wr) && GetClientRect(_emu, out cr))
+                                {
+                                    int fw = (wr.R - wr.L) - (cr.R - cr.L);
+                                    int fh = (wr.B - wr.T) - (cr.B - cr.T);
+                                    if (fw < 0) fw = 0;
+                                    if (fh < 0) fh = 0;
+                                    int cw = tw - fw;
+                                    int ch = (int)Math.Round(cw / ratio);
+                                    if (cw < 1 || ch > th - fh)
+                                    {
+                                        ch = Math.Max(1, th - fh);
+                                        cw = (int)Math.Round(ch * ratio);
+                                    }
+                                    if (cw > tw - fw)
+                                    {
+                                        cw = Math.Max(1, tw - fw);
+                                        ch = (int)Math.Round(cw / ratio);
+                                    }
+                                    int ow = cw + fw;
+                                    int oh = ch + fh;
+                                    tx += (tw - ow) / 2;
+                                    ty += (th - oh) / 2;
+                                    tw = ow;
+                                    th = oh;
+                                }
+                            }
                             // 先确保它是可见的顶层窗口（WS_CHILD 已被 Detach 摘掉）
                             ShowWindow(_emu, 5);
-                            SetWindowPos(_emu, HWND_TOP,
-                                (int)L(line, "x"), (int)L(line, "y"),
-                                (int)L(line, "w"), (int)L(line, "h"),
-                                SWP_SHOWWINDOW);
+                            SetWindowPos(_emu, HWND_TOP, tx, ty, tw, th, SWP_SHOWWINDOW);
                             Reply(sock, "{\"ok\":true}");
                         }
                     }

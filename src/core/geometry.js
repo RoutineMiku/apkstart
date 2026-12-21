@@ -81,4 +81,44 @@ function fitWindow(size, area, opts = {}) {
   };
 }
 
-module.exports = { physicalRect, fitWindow };
+/**
+ * 按面板比例自适应铺放窗口，返回 DIP 矩形（居中）。
+ *
+ * - 窗口模式：按屏幕短边的约 4% 留白（最小 12px），尽量大但不超出 workArea；
+ * - 全屏模式：严格铺满 workArea（保持面板比例并居中）。
+ *
+ * 旧版独立窗口写死了 maxW=1280 / maxH=1000（逻辑像素），在 2K/4K 屏上窗口明显偏小；
+ * 这里改为完全按当前显示器工作区自适应：小屏 / 高缩放自动收缩，FHD/2K/4K 自动放大。
+ * 纯函数，不依赖 Electron，便于单测。
+ *
+ * @param {{x?:number,y?:number,w?:number,h?:number,width?:number,height?:number}} area 显示器 workArea（DIP）
+ * @param {number} ratio 面板宽/高比（横屏 > 1，竖屏 < 1）
+ * @param {{fullscreen?:boolean, margin?:number}} [opts]
+ * @returns {{x:number,y:number,w:number,h:number}} DIP 矩形
+ */
+function fitPanel(area, ratio, opts = {}) {
+  const aw = Math.max(1, Number(area && (area.w != null ? area.w : area.width)) || 1920);
+  const ah = Math.max(1, Number(area && (area.h != null ? area.h : area.height)) || 1080);
+  const ax = Number(area && area.x) || 0;
+  const ay = Number(area && area.y) || 0;
+  const r = Number(ratio) > 0 ? Number(ratio) : 16 / 9;
+  const full = !!opts.fullscreen;
+  const margin = full
+    ? 0
+    : (Number.isFinite(opts.margin) ? Math.max(0, opts.margin) : Math.max(12, Math.round(Math.min(aw, ah) * 0.04)));
+  const availW = Math.max(200, aw - margin * 2);
+  const availH = Math.max(120, ah - margin * 2);
+  let w = availW;
+  let h = w / r;
+  if (h > availH) { h = availH; w = h * r; }
+  w = Math.max(1, Math.min(availW, Math.round(w)));
+  h = Math.max(1, Math.min(availH, Math.round(h)));
+  return {
+    x: Math.round(ax + (aw - w) / 2),
+    y: Math.round(ay + (ah - h) / 2),
+    w,
+    h,
+  };
+}
+
+module.exports = { physicalRect, fitWindow, fitPanel };

@@ -574,22 +574,32 @@ const { AdbClient, friendlyInstallError, friendlyLaunchError } = require('../src
   // 旋转必须换「物理面板尺寸」并重启，不能只改运行时 wm size / density。
   //   - wm size：物理 LCD 仍是竖的 -> 画面躺倒 90°、只占左上角一条、点击坐标错位；
   //   - wm density：framebuffer 尺寸不变 -> 画面不铺满，最大化后右侧一大片空白。
-  await test('横屏必须靠物理面板尺寸（lcdFor landscape），且不得再用运行期 wm size 旋转', () => {
+  await test('横屏必须靠物理面板尺寸（lcdFor landscape），默认 FHD 且不得再用运行期 wm size 旋转', () => {
     const doctor = require('../src/core/doctor');
+    const disp = require('../src/core/display');
     const p = doctor.lcdFor({ accelOk: true, landscape: false });
     const l = doctor.lcdFor({ accelOk: true, landscape: true });
-    assert(p.w === 720 && p.h === 1280, `竖屏应是 720x1280，实际 ${p.w}x${p.h}`);
-    assert(l.w === 1280 && l.h === 720, `横屏应是 1280x720，实际 ${l.w}x${l.h}`);
+    assert(p.w === 1080 && p.h === 1920 && p.dpi === 420, `竖屏应是 FHD 1080x1920@420，实际 ${p.w}x${p.h}@${p.dpi}`);
+    assert(l.w === 1920 && l.h === 1080 && l.dpi === 420, `横屏应是 FHD 1920x1080@420，实际 ${l.w}x${l.h}@${l.dpi}`);
+    const low = doctor.lcdFor({ accelOk: false, landscape: true });
+    assert(low.w === 960 && low.h === 540 && low.dpi === 240, `无加速应降级 960x540@240，实际 ${low.w}x${low.h}@${low.dpi}`);
+    // 平板密度随面板短边自适应：720→190、1080→285，都保持最短边约 606dp。
+    assert(disp.tabletDensity(720) === 190 && disp.tabletDensity(1080) === 285 && disp.tabletDensity(960) === 253,
+      `平板密度自适应异常：${[540, 720, 960, 1080].map((s) => `${s}->${disp.tabletDensity(s)}`).join(', ')}`);
+    assert(disp.lcdForSettings({ display: { landscape: true }, engine: { renderSize: 'auto' } }, { accelOk: true }).w === 1920,
+      'auto + 横屏应选择 1920x1080 物理面板');
 
     const adb = fs.readFileSync(path.join(__dirname, '..', 'src', 'core', 'adb.js'), 'utf8');
     const i = adb.indexOf('async setOrientation(');
     const j = adb.indexOf('async resetDisplayOverrides(');
     const body = adb.slice(i, j);
     assert(!/wm size \d/.test(body), 'setOrientation 不得再设置 wm size 覆盖');
-    // density 现在统一走 tabletDensity()（用户可在设置里关掉平板排版），
-    // 但常量本身必须仍是 190（720 宽 → 606dp 才越过平板断点）。
-    assert(/wm density \$\{tabletDensity\(\)\}/.test(body), 'density 只作为退化路径保留');
-    assert(/const TABLET_DENSITY = 190/.test(adb), '平板密度常量必须是 190');
+    assert(/wm density \$\{tabletDensity\(/.test(body), 'density 应按当前面板短边自适应');
+    assert(/const TABLET_DENSITY = 190/.test(adb), '平板密度基准常量必须是 190（720 宽 → 606dp）');
+    // 方向自愈不能写死 190dpi，否则每 60 秒会把 FHD 的 285dpi 改回 190 → 界面缩水。
+    const eng = fs.readFileSync(path.join(__dirname, '..', 'src', 'core', 'engine.js'), 'utf8');
+    assert(!/densityWanted = .*\? 190 : null/.test(eng), '方向自愈不能写死 190dpi');
+    assert(/displayCore\.tabletDensity\(shortSide\)/.test(eng), '方向自愈应按当前面板短边自适应密度');
   });
 
   await test('游戏模式必须使用高优先级且关闭全局鼠标钩子', () => {
@@ -1261,8 +1271,8 @@ const { AdbClient, friendlyInstallError, friendlyLaunchError } = require('../src
       '必须忽略应用的屏幕方向请求，否则竖屏锁定的应用会躺倒');
 
     const reset = adbJs.slice(adbJs.indexOf('async resetDisplayOverrides'));
-    assert(/wm user-rotation lock 0/.test(reset.slice(0, 800)), 'resetDisplayOverrides 也要锁 0');
-    assert(/wm set-ignore-orientation-request/.test(reset.slice(0, 800)),
+    assert(/wm user-rotation lock 0/.test(reset.slice(0, 1200)), 'resetDisplayOverrides 也要锁 0');
+    assert(/wm set-ignore-orientation-request/.test(reset.slice(0, 1200)),
       'resetDisplayOverrides 也要按模式设置 ignore-orientation');
   });
 

@@ -239,13 +239,21 @@ class WinAgent extends EventEmitter {
   async setPerformanceMode(on) { return this.call({ cmd: 'perf', on: on ? 1 : 0 }, 3000); }
   /** @param {boolean} keep true=切到独立窗口模式（别把模拟器窗口藏掉，并保留句柄） */
   async detach(keep = false) { return this.call({ cmd: 'detach', keep: keep ? 1 : 0 }, 5000); }
-  /** 独立窗口模式：把模拟器原生窗口摆到指定屏幕矩形（不嵌入） */
-  async layout(rect) {
-    return this.call({
+  /**
+   * 独立窗口模式：把模拟器原生窗口摆到指定屏幕矩形（不嵌入）。
+   * @param {{x:number,y:number,w:number,h:number}} rect 目标窗口外框（物理像素）
+   * @param {number} [ratio] 面板宽高比（宽/高）。传入时窗口代理会扣掉标题栏/边框，
+   *        在目标框内居中放一块符合该比例的最大客户区，避免 Qt 把窗口夹窄/偏心。
+   */
+  async layout(rect, ratio = 0) {
+    const req = {
       cmd: 'layout',
       x: Math.round(rect.x), y: Math.round(rect.y),
       w: Math.round(rect.w), h: Math.round(rect.h),
-    }, 4000);
+    };
+    const r = Number(ratio);
+    if (r > 0.01 && Number.isFinite(r)) req.ratio = Number(r.toFixed(6));
+    return this.call(req, 4000);
   }
   /**
    * 把模拟器原生窗口的标题从 "Android Emulator - apkstart:5554" 改成用户看得懂的名字。

@@ -431,9 +431,11 @@ class EmulatorEngine {
     fs.mkdirSync(avdDir, { recursive: true });
     this.clearLocks(avdDir);
 
-    // 屏幕分辨率：有硬件加速时 720x1280@320 画面清晰、文字不糊；
+    // 屏幕分辨率：有硬件加速时默认 FHD（1080x1920 / 横屏 1920x1080@420），画面清晰；
     // 纯软件模拟时降到 540x960，帧率优先（面积只有 56%，肉眼差距远小于流畅度差距）。
-    const screen = lcd || doctor.lcdFor({ accelOk: this.profile ? this.profile.accelOk : accel !== 'off' });
+    const screen = lcd || doctor.lcdForSettings(this.settings || {}, {
+      accelOk: this.profile ? this.profile.accelOk : accel !== 'off',
+    });
 
     const choice = this.imageChoice();
     const tag = choice.tag;
@@ -1361,7 +1363,7 @@ class EmulatorEngine {
 
     // 屏幕规格在整个启动过程中保持一致，否则每次重试都换分辨率会狂清快照。
     // 分辨率来自 doctor 的 profile（设置里可改「画质」），auto 时按加速状态选。
-    const screen = (profile && profile.lcd) || doctor.lcdFor({ accelOk: accelInfo.ok });
+    const screen = (profile && profile.lcd) || doctor.lcdForSettings(this.settings || {}, { accelOk: accelInfo.ok });
     this.attempts = [];
     this.lastDiagnosis = null;
     let lastError = '';

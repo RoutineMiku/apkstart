@@ -459,7 +459,7 @@ async function getDeviceSize() {
   if (deviceSize.value) return deviceSize.value;
   try { deviceSize.value = await runtime.client().wmSize(); } catch (_) { /* 运行时还没起来 */ }
   if (!deviceSize.value || !deviceSize.value.width || !deviceSize.value.height) {
-    const p = portraitSize();
+    const p = currentPanelLcd();
     deviceSize.value = { width: p.w, height: p.h };
   }
   return deviceSize.value;
@@ -468,6 +468,13 @@ async function getDeviceSize() {
 function portraitSize() {
   const d = displaySettings();
   return display.portraitSize(d.portrait || '540x960');
+}
+
+/** 当前 AVD 面板分辨率（与 doctor/display 同源；未启动时按设置和加速状态推断） */
+function currentPanelLcd() {
+  const s = store.getSettings();
+  const accelOk = !(runtime && runtime.emulator && runtime.emulator.profile && runtime.emulator.profile.accelOk === false);
+  return display.lcdForSettings(s, { accelOk });
 }
 
 /** 设置页改动鼠标键位后，立刻按当前窗口焦点同步一次钩子配置 */
@@ -1446,6 +1453,14 @@ async function launchOne(pkg) {
     if (bootFuse) { clearTimeout(bootFuse); bootFuse = null; }
     if (appWin && appWin.isOpen) appWin.setState({ ready: true, tip: '' });
     if (typeof splashDone === 'function') splashDone();
+    // 首帧出来后再贴合几次独立窗口：窗口首次创建 / 跨屏 DPI 切换后，Qt 有可能
+    // 在 openDetached 之后又把几何尺寸改回默认小窗；稳定后再落定成 FHD 自适应尺寸。
+    if (appWin && appWin.isOpen && appWin.detachedMode) {
+      const refit = () => { if (appWin && appWin.isOpen) appWin.refitDetached().catch(() => {}); };
+      refit();
+      setTimeout(refit, 900);
+      setTimeout(refit, 2400);
+    }
   };
   // 总保险丝：waitForAppFirstFrame 最多等 20 秒，留 4 秒余量。任何路径（首帧判定
   // 抛错、onAppUp 没触发、launch 提前返回）导致没人收动画时，24 秒后强制收掉，
@@ -3356,9 +3371,9 @@ if (!gotLock) {
     const keymapEngine = new KeymapEngine({
       execInput: (cmd) => runtime.client().shell(cmd, { timeout: 4000 }),
       getSize: () => {
-        // 用当前面板尺寸（横屏 1280x720 / 竖屏 720x1280）
-        const land = !!(store.getSettings().display || {}).landscape;
-        return land ? { width: 1280, height: 720 } : { width: 720, height: 1280 };
+        // 按当前面板分辨率算触点坐标（auto + 加速 = FHD 1920x1080 / 1080x1920；显式画质按设置）
+        const p = currentPanelLcd();
+        return { width: p.w, height: p.h };
       },
     });
     // 从设置里加载每应用的映射表

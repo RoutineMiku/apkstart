@@ -11,6 +11,7 @@ const crypto = require('crypto');
 const store = require('./store');
 const { t } = require('./i18n');
 const { autoRotateSetting } = require('./orientation');
+const { tabletDensity: adaptiveTabletDensity } = require('./display');
 
 /**
  * 镜像内「自动旋转」开关要写进 guest 的值（'1' 开 / '0' 关）。
@@ -23,17 +24,18 @@ function guestAutoRotate() {
 }
 
 /**
- * 平板排版的逻辑密度。
- * 720 宽 ÷ (190/160) = 606dp ≥ 600dp，正好越过 Android 的平板断点；
- * 320dpi（镜像默认）只有 360dp，是手机排版。
+ * 平板排版的逻辑密度（随面板短边自适应）。
+ * 720 宽 @ 190dpi = 606dp ≥ 600dp，正好越过 Android 的平板断点；
+ * FHD 1080 短边 @ 285dpi 同样保持 606dp，不会因为升级成 FHD 就把 UI 缩得过小。
+ * 面板密度基准见 display.tabletDensity；关闭平板排版时回到镜像默认密度。
  */
 const TABLET_DENSITY = 190;
-function tabletDensity() {
+function tabletDensity(shortSide) {
   try {
-    return (store.getSettings().display || {}).tabletMode !== false ? String(TABLET_DENSITY) : 'reset';
-  } catch (_) {
-    return String(TABLET_DENSITY);
-  }
+    if ((store.getSettings().display || {}).tabletMode === false) return 'reset';
+  } catch (_) { /* ignore */ }
+  const dpi = adaptiveTabletDensity ? adaptiveTabletDensity(shortSide || 720) : TABLET_DENSITY;
+  return String(dpi || TABLET_DENSITY);
 }
 
 /**
@@ -1017,7 +1019,7 @@ class AdbClient {
       // 让系统设置里那个开关是「开」的。方向本身由下面的 wm user-rotation lock 0
       // + set-ignore-orientation-request 决定，不受传感器影响，所以不会乱转。
       // 用户可在设置 →「镜像自动旋转」关掉，回到旧的锁定 0 行为。
-      await this.shell(`settings put system accelerometer_rotation ${guestAutoRotate()}; wm size reset`, { timeout: 15000 });
+      const sizeOut = await this.shell(`settings put system accelerometer_rotation ${guestAutoRotate()}; wm size reset; wm size`, { timeout: 15000 });
       // 方向锁 **0**（不是 1）。物理面板的方向已经由 hw.lcd.width/height 决定
       // （见 doctor.lcdFor），这里再锁 1 等于把横面板又转成竖逻辑空间，
       // 结果就是画面躺倒 90° —— 这正是「横屏没弄好」的直接原因。
@@ -1033,7 +1035,9 @@ class AdbClient {
       // 用户以为程序坏了。这里预先把它标记为已确认，再兜底按一次返回。
       await this.shell('settings put secure freeform_mode_confirmations confirmed', { timeout: 10000 });
       if (landscape) await this.shell('input keyevent KEYCODE_BACK', { timeout: 8000 });
-      await this.shell(`wm density ${tabletDensity()}`, { timeout: 15000 });
+      const phys = /Physical size:\s*(\d+)x(\d+)/.exec(String(sizeOut || ''));
+      const shortSide = phys ? Math.min(Number(phys[1]), Number(phys[2])) : 720;
+      await this.shell(`wm density ${tabletDensity(shortSide)}`, { timeout: 15000 });
       return true;
     } catch (_) {
       return false;
@@ -1115,7 +1119,10 @@ class AdbClient {
       // 缓存了 DisplayMetrics 的应用（墨读就是）会按旧密度算一遍 dp，画面缩成
       // 左上角一小块、右边一大片空白，也就是用户说的「墨读没有填满窗口」。
       // 现在在这里连同 size 一起重设，启动路径上不再有中途改密度。
-      await this.shell(`wm size reset; wm density ${tabletDensity()}`, { timeout: 15000 });
+      const sizeOut = await this.shell('wm size reset; wm size', { timeout: 15000 });
+      const phys = /Physical size:\s*(\d+)x(\d+)/.exec(String(sizeOut || ''));
+      const shortSide = phys ? Math.min(Number(phys[1]), Number(phys[2])) : 720;
+      await this.shell(`wm density ${tabletDensity(shortSide)}`, { timeout: 15000 });
       await this.shell(`settings put system accelerometer_rotation ${guestAutoRotate()}`, { timeout: 15000 });
       // 与 setOrientation 保持一致：面板方向说了算，逻辑方向锁 0。
       await this.shell('wm user-rotation lock 0', { timeout: 15000 });
