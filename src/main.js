@@ -485,57 +485,81 @@ function refreshPointerMapping() {
  *   - adb emu rotate：只转画面内容，系统里还是竖屏。
  * 只有把 hw.lcd.width/height 换成横屏并重启，Qt 才会按横屏面板开窗口、画面正立铺满。
  */
+let rotateRestartPromise = null;
+let pendingRotateRequest = null;
+
 async function restartForOrientation(landscape, { reloadApp = true } = {}) {
-  if (!appWin || !appWin.isOpen) return false;
-  const pkg = appWin.pkg;
-  store.saveSettings({ display: { landscape: !!landscape } });
-  send('runtime:log', t(landscape ? 'display.restartingLandscape' : 'display.restartingPortrait'));
-  try {
-    // 重启会把模拟器窗口销毁、再重新建一个。这段时间屏幕上不能空着，
-    // 独立窗口模式下先把带提示的壳窗口亮出来（新窗口接上后 openDetached 会收掉）。
+  if (rotateRestartPromise) {
+    pendingRotateRequest = { landscape, reloadApp };
+    return rotateRestartPromise;
+  }
+  const runOnce = async (wantLandscape, opts) => {
+    if (!appWin || !appWin.isOpen) return false;
+    const pkg = appWin.pkg;
+    store.saveSettings({ display: { landscape: !!wantLandscape } });
+    send('runtime:log', t(wantLandscape ? 'display.restartingLandscape' : 'display.restartingPortrait'));
     try {
-      appWin.showWaiting(landscape
-        ? t('v062.m0001')
-        : t('v062.m0002'));
-    } catch (_) { /* 窗口可能刚关 */ }
-    // 先把嵌入窗口摘下来，避免重启过程中在桌面留下黑窗
-    try { await appWin.agent.detach(); } catch (_) { /* ignore */ }
-    await runtime.stop({ graceful: false }).catch(() => {});
-    /**
-     * 等 adb 侧真正看不到这台设备，再重新拉起。
-     *
-     * 模拟器进程退出和 adb 侧状态更新之间有几百毫秒的空档：这段时间
-     * `adb -s emulator-5554 get-state` 仍然回 "device"。紧接着调 ensure()，
-     * 它会走 isOnline() 直接判定「运行时就绪（reused）」并秒返回，
-     * 但后面每一条 adb 命令都是 `device 'emulator-5554' not found` ——
-     * 换面板方向时整条启动链就这么崩了（实测 0.2 秒"就绪"，然后全部失败）。
-     */
-    await waitRuntimeOffline();
-    appLog(`rotate -> landscape=${landscape} restarting runtime`);
-    const rt = await runtime.ensure({
-      onLog: (m) => { send('runtime:log', m); appLog(`  rt ${m}`); },
-    });
-    if (!rt || !rt.ok) { appWin.waitingForRestart = false; return false; }
-    // 这里**不再**等网络。刚重启的模拟器 WiFi 要 20 秒以上才就绪，而调用方
-    // （launcher 的 beforeStart → installer.launch）紧接着还会走一遍 waitForNetwork，
-    // 两段等待纯属叠加：实测切换方向时第一段白等满 25 秒超时，第二段又等 23 秒，
-    // 一次换向从 100 秒拖到 125 秒。让 launch 流程统一等一次就够。
-    if (reloadApp && pkg) {
-      const app = store.getApp(pkg);
-      if (app) {
-        await rt.client.install(app.apkPath).catch(() => {});
-        await rt.client.startApp(app.package, app.activity, {}).catch(() => {});
+      // 重启会把模拟器窗口销毁、再重新建一个。这段时间屏幕上不能空着，
+      // 独立窗口模式下先把带提示的壳窗口亮出来（新窗口接上后 openDetached 会收掉）。
+      try {
+        appWin.showWaiting(wantLandscape
+          ? t('v062.m0001')
+          : t('v062.m0002'));
+      } catch (_) { /* 窗口可能刚关 */ }
+      // 先把嵌入窗口摘下来，避免重启过程中在桌面留下黑窗
+      try { await appWin.agent.detach(); } catch (_) { /* ignore */ }
+      await runtime.stop({ graceful: false }).catch(() => {});
+      /**
+       * 等 adb 侧真正看不到这台设备，再重新拉起。
+       *
+       * 模拟器进程退出和 adb 侧状态更新之间有几百毫秒的空档：这段时间
+       * `adb -s emulator-5554 get-state` 仍然回 "device"。紧接着调 ensure()，
+       * 它会走 isOnline() 直接判定「运行时就绪（reused）」并秒返回，
+       * 但后面每一条 adb 命令都是 `device 'emulator-5554' not found` ——
+       * 换面板方向时整条启动链就这么崩了（实测 0.2 秒"就绪"，然后全部失败）。
+       */
+      await waitRuntimeOffline();
+      appLog(`rotate -> landscape=${wantLandscape} restarting runtime`);
+      const rt = await runtime.ensure({
+        onLog: (m) => { send('runtime:log', m); appLog(`  rt ${m}`); },
+      });
+      if (!rt || !rt.ok) { appWin.waitingForRestart = false; return false; }
+      // 这里**不再**等网络。刚重启的模拟器 WiFi 要 20 秒以上才就绪，而调用方
+      // （launcher 的 beforeStart → installer.launch）紧接着还会走一遍 waitForNetwork，
+      // 两段等待纯属叠加：实测切换方向时第一段白等满 25 秒超时，第二段又等 23 秒，
+      // 一次换向从 100 秒拖到 125 秒。让 launch 流程统一等一次就够。
+      if (opts.reloadApp && pkg) {
+        const app = store.getApp(pkg);
+        if (app) {
+          await rt.client.install(app.apkPath).catch(() => {});
+          await rt.client.startApp(app.package, app.activity, {}).catch(() => {});
+        }
+        await new Promise((r) => setTimeout(r, 1500));
+        await attachAppWindow();
+        appWin.scheduleFit(6);
       }
-      await new Promise((r) => setTimeout(r, 1500));
-      await attachAppWindow();
-      appWin.scheduleFit(6);
+      // 返回新的 rt：beforeStart 拿到后会替换掉旧的（旧 client 已随 stop 失效）
+      return rt;
+    } catch (e) {
+      appLog(`rotate restart failed: ${e && e.message}`);
+      try { appWin.waitingForRestart = false; } catch (_) { /* 窗口已销毁 */ }
+      return false;
     }
-    // 返回新的 rt：beforeStart 拿到后会替换掉旧的（旧 client 已随 stop 失效）
-    return rt;
-  } catch (e) {
-    appLog(`rotate restart failed: ${e && e.message}`);
-    try { appWin.waitingForRestart = false; } catch (_) { /* 窗口已销毁 */ }
-    return false;
+  };
+
+  rotateRestartPromise = (async () => {
+    let result = await runOnce(landscape, { reloadApp });
+    while (pendingRotateRequest) {
+      const next = pendingRotateRequest;
+      pendingRotateRequest = null;
+      result = await runOnce(next.landscape, { reloadApp: next.reloadApp });
+    }
+    return result;
+  })();
+  try {
+    return await rotateRestartPromise;
+  } finally {
+    rotateRestartPromise = null;
   }
 }
 
@@ -3722,6 +3746,11 @@ if (!gotLock) {
       mine = !owner || owner === process.pid;
     } catch (_) { mine = true; }
     if (mine) {
+      // 如果退出时模拟器仍在启动中（尚未就绪），强行中止它，避免桌面残留黑窗或卡在死循环
+      if (runtime?.emulator?._booting) {
+        try { runtime.emulator._stopping = true; } catch (_) { /* ignore */ }
+        try { runtime.emulator.killAttempt(); } catch (_) { /* ignore */ }
+      }
       runtime?.dispose();
     } else {
       appLog(t('v062.m0015'));

@@ -354,9 +354,6 @@ class AppWindow {
     if (!this.isOpen) { this.lastEmbedError = 'shell-closed'; return false; }
     // 真正开始接管，等待标记到此为止（下一轮 pre-attach 可以正常重试）
     this.waitingForRestart = false;
-    // 壳窗口在独立模式下绝不能露脸（它没有内容，只会是一块黑）。
-    // 但 showWhileWaiting 时它现在是可见的「等待提示」，这里负责收起它。
-    try { this.win.hide(); } catch (_) { /* ignore */ }
     // 先确保它没被嵌在里面（从嵌入切过来时 _emu 的父窗口还是宿主）。
     // keep=true：告诉代理这是「切独立窗口」，不是「结束嵌入」——否则它会把
     // 用户正在看的模拟器窗口当成杂物藏掉。
@@ -386,6 +383,10 @@ class AppWindow {
     const shown = await this.agent.show().catch((e) => ({ ok: false, error: e.message }));
     this._detachedDebug += ` show=${JSON.stringify(shown)}`;
     if (!shown || shown.ok === false) { this.lastEmbedError = this._detachedDebug; return false; }
+    // 模拟器窗口确实出来了才收起壳窗口（等待提示）。同时清掉 showWhileWaiting，
+    // 否则晚到的 ready-to-show 会把空壳又亮出来，桌面上就有两个窗口。
+    this._showWhileWaiting = false;
+    try { this.win.hide(); } catch (_) { /* 窗口可能刚关 */ }
     // 按屏幕可用区居中和 sizing。
     // 注意：模拟器原生窗口自己按设备面板比例锁宽高比（竖屏 9:16），
     // 给一个不匹配的 w/h，它会把宽夹回高度对应的值，结果就是「设了 1280 宽

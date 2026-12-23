@@ -1364,7 +1364,8 @@ public class ApkAgent
                         // 独立窗口模式下 Detach() 会把 _emu 清空（它按「嵌入结束」处理），
                         // 所以这里要重新找一次，否则 show/layout 全部作用在空句柄上，
                         // 表现就是「切独立窗口后模拟器窗口不见了」。
-                        if (_emu == IntPtr.Zero) _emu = FindEmulatorAnywhere();
+                        // The previous runtime's window may be gone: never report success on a dead handle.
+                        if (_emu == IntPtr.Zero || !IsWindow(_emu)) _emu = FindEmulatorAnywhere();
                         if (_emu != IntPtr.Zero) ShowWindow(_emu, 5);
                         Reply(sock, "{\"ok\":" + (_emu != IntPtr.Zero ? "true" : "false") + "}");
                     }
@@ -1551,5 +1552,8 @@ public class ApkAgent
 }
 '@
 
-Add-Type -TypeDefinition $src
+# Prefer the prebuilt DLL: compiling at runtime drops an unsigned DLL into %TEMP% (AV false positives).
+# If you edit the C# above, rebuild the DLL or delete it.
+$dll = Join-Path $PSScriptRoot 'apkagent.dll'
+if (Test-Path -LiteralPath $dll) { Add-Type -LiteralPath $dll } else { Add-Type -TypeDefinition $src }
 [ApkAgent]::Serve($Port, $Token)

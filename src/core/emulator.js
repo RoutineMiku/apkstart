@@ -575,13 +575,16 @@ class EmulatorEngine {
     let size = 0;
     try { size = fs.statSync(img).size; } catch (_) { /* 不存在 */ }
 
-    if (size > 0 && userdata.hasExt4Superblock(img)) {
+    // 停在 64MB 的文件系统 = 手工建盘时 resize2fs 失败的残品，Android 起不来，按损坏处理。
+    if (size > 0 && userdata.hasExt4Superblock(img) && userdata.fsBytes(img) > 64 * 1024 * 1024) {
       // 文件够大 + 文件系统也真的长到了这个大小，才算「不用动」。
       // 只看文件大小会漏掉一种真实故障：qemu-img 撑开了文件、resize2fs 却失败了，
       // 于是文件 6GB、安卓只有 64MB —— 用户看到的就是「装游戏说空间不足」。
       const fsBytes = userdata.fsBytes(img);
       const fsOk = fsBytes >= Math.min(size, wantBytes) * 0.95;
       if (size >= wantBytes && fsOk) return { ok: true, created: false, size, fsBytes };
+      // 有 qcow2 覆盖层时 guest 读的是覆盖层，改底座只会弄坏它；原样使用。
+      if (this._hasDataOverlay(img)) return { ok: true, created: false, size, fsBytes };
       // 容量配置变大了（或文件系统没长到位）：就地扩容，不重建、保留已装应用
       try {
         userdata.clearEncryptFlag(img);
@@ -598,22 +601,15 @@ class EmulatorEngine {
       }
     }
 
-    // 首次 / 旧版留下的全零占位 / 镜像损坏：全新造一个
+    // 首次 / 镜像损坏：删掉残品，交给 emulator 自己按 disk.dataPartition.size 建 /data。
+    // 手工建 ext4 在部分机器上 resize2fs 失败，只剩 64MB，adb 永远 offline（上游 issue #46）。
     try {
       fs.rmSync(img, { force: true });
       fs.rmSync(`${img}.qcow2`, { force: true });
-      // 先不带 encrypt 位（老 e2fsck/resize2fs 才肯干活）
-      fs.writeFileSync(img, userdata.buildEmptyExt4({ sizeMB: 64, encrypt: false }));
-      this._qemuImg('resize', img, wantBytes);
-      this._resize2fs(img);
-      userdata.setEncryptFlag(img);
-      this.log(`已重建 userdata：${(wantBytes / 1024 / 1024 / 1024).toFixed(1)}GB ext4（4K block，支持 FBE）`);
-      return { ok: true, created: true, size: wantBytes };
+      return { ok: true, created: true, pendingCreate: true, size: wantBytes };
     } catch (e) {
-      // 尽力而为：哪怕扩容失败，也要把 encrypt 位补回去，让 FBE 能初始化（分区会偏小）
-      try { userdata.setEncryptFlag(img); } catch (_) { /* ignore */ }
-      this.log(`重建 userdata 失败：${e.message}`);
-      return { ok: false, created: true, error: e.message };
+      this.log(`清理 userdata 失败：${e.message}`);
+      return { ok: false, created: false, error: e.message };
     }
   }
 
@@ -658,8 +654,16 @@ class EmulatorEngine {
     // resources/runtime）时 root/avd 不存在也不可写，AVD 要落到用户数据目录。
     const avdHome = doctor.shortPath(this.provisioner.paths().avdHome);
     const adbPort = String(plan.adbPort || process.env.ANDROID_ADB_SERVER_PORT || '5044');
+    // 把自带的 platform-tools 放到 PATH 最前面，避免 emulator.exe 拉起用户系统 PATH 里
+    // 版本不一致的外部 adb.exe（会导致 5044 端口反复 kill-server / 设备一直 offline）。
+    const ptDir = this.provisioner.paths().adbDir || path.join(safeRoot, 'platform-tools');
+    const sep = process.platform === 'win32' ? ';' : ':';
+    const curPath = process.env.PATH || process.env.Path || '';
+    const nextPath = fs.existsSync(ptDir) ? `${ptDir}${sep}${curPath}` : curPath;
     return {
       ...process.env,
+      PATH: nextPath,
+      ...(process.platform === 'win32' ? { Path: nextPath } : {}),
       ANDROID_SDK_ROOT: safeRoot,
       ANDROID_HOME: safeRoot,
       ANDROID_AVD_HOME: avdHome,
@@ -917,6 +921,7 @@ class EmulatorEngine {
       };
     }
     const r = this.ensureDataPartition(dir, dataMB);
+    if (r && r.pendingCreate) return r; // 下次启动时由 emulator 创建
     // ensureDataPartition 在 resize2fs 失败时会返回 ok:false；再核一次文件系统大小，
     // 防止「文件撑开了、文件系统没长」被当成功（用户看到的就是装游戏说空间不足）。
     let fsAfter = 0;
@@ -1246,6 +1251,9 @@ class EmulatorEngine {
       this.proc = null;
     }
 
+    this._stopping = false;
+    this._booting = true;
+    try {
     const loc = this.locate();
     if (!loc.emulatorExe) throw new Error(t('emulator.start.noEngine'));
     const choice = this.imageChoice();
@@ -1409,6 +1417,9 @@ class EmulatorEngine {
       // 参数错误 / DLL 缺失会立刻退出
       // eslint-disable-next-line no-await-in-loop
       const dead = await this._waitSpawnSettled(2200);
+      if (this._stopping) {
+        return { ok: false, aborted: true, attempts: this.attempts };
+      }
       if (dead || !this.proc) {
         const d = doctor.diagnose(this._attemptLines(logStart, 60));
         this.attempts.push({ plan: plan.label, diagnosis: d.code, exitCode: this.lastExitCode });
@@ -1426,7 +1437,7 @@ class EmulatorEngine {
           try { this.provisioner.invalidateEnvCache(); } catch (_) { /* ignore */ }
         }
         onLog(t('emulator.boot.retry', [d.title]));
-        this._noteGpuFailure(plan);
+        this._noteGpuFailure(plan, d.code);
         continue;
       }
 
@@ -1444,9 +1455,11 @@ class EmulatorEngine {
       // 长引导过程也不会把 CPU 花在轮询上。
       let interval = 200;
       let lastNotice = 0;
+      let lastZygoteCheck = 0;
+      let zygoteRestartHits = 0;
       // eslint-disable-next-line no-await-in-loop
       while (Date.now() - started < timeout) {
-        if (!this.proc) { fatal = true; break; }
+        if (this._stopping || !this.proc) { fatal = true; break; }
         let state = 'pending';
         try {
           // eslint-disable-next-line no-await-in-loop
@@ -1462,6 +1475,29 @@ class EmulatorEngine {
           if (['GPU_INIT', 'ACCEL', 'GPU_MODE', 'IMAGE', 'DLL', 'MEMORY', 'ACCESS_VIOLATION'].includes(d.code)) {
             this.lastDiagnosis = d;
             try { this.provisioner.invalidateEnvCache(); } catch (_) { /* ignore */ }
+            fatal = true;
+            break;
+          }
+        }
+        // 已连上 adb 但 50 秒后 zygote 仍反复 restarting（常见于快照或 /data 损坏）：
+        // 连续两次间隔 10 秒命中则作废快照并提前重试，不再干等 4 分钟黑屏。
+        if (sawBooting && Date.now() - started > 50000 && Date.now() - lastZygoteCheck > 10000) {
+          lastZygoteCheck = Date.now();
+          const adbExe = this.provisioner.adbVersionPath() || 'adb';
+          // eslint-disable-next-line no-await-in-loop
+          const z = await new Promise((resolve) => {
+            execFile(adbExe, ['-s', this.serial, 'shell', 'getprop', 'init.svc.zygote'], {
+              timeout: 4000,
+              windowsHide: true,
+              env: { ...process.env, ANDROID_ADB_SERVER_PORT: String(adbPort) },
+            }, (err, stdout) => resolve(err ? '' : String(stdout || '').trim()));
+          });
+          zygoteRestartHits = z === 'restarting' ? zygoteRestartHits + 1 : 0;
+          if (zygoteRestartHits >= 2) {
+            this.log('检测到 zygote 连续重启（init.svc.zygote=restarting），作废快照并提前重试');
+            try { this.invalidateSnapshot(); } catch (_) { /* ignore */ }
+            // 明确归类为快照问题：否则会落到 UNKNOWN，把可用的 GPU 后端拉黑
+            this.lastDiagnosis = { code: 'SNAPSHOT', title: t('doctor.rule.SNAPSHOT.title'), hint: t('doctor.rule.SNAPSHOT.hint') };
             fatal = true;
             break;
           }
@@ -1506,15 +1542,19 @@ class EmulatorEngine {
         };
       }
 
+      if (this._stopping) {
+        return { ok: false, aborted: true, attempts: this.attempts };
+      }
+
       const attemptLines = this._attemptLines(logStart, 80);
       const d = fatal ? (this.lastDiagnosis || doctor.diagnose(attemptLines)) : doctor.diagnose(attemptLines);
       this.attempts.push({ plan: plan.label, diagnosis: d.code, timeout: !fatal, exitCode: this.lastExitCode });
       this.lastDiagnosis = d;
       lastError = fatal ? t('emulator.boot.titleHint', [d.title, d.hint]) : t('emulator.boot.timeout');
       onLog(t('emulator.boot.retry', [lastError]));
-      // 授权对话框卡住不是渲染后端的问题，别把当前 GPU 记进「启动即崩」黑名单，
-      // 否则下次启动会无缘无故跳过用户机器本来能用的后端。
-      if (d.code !== 'ADB_UNAUTHORIZED') this._noteGpuFailure(plan);
+      // 只有真正与渲染后端相关的失败才记入黑名单，避免快照损坏/端口冲突/主动停止
+      // 把本来可用的 GPU 后端永久拉黑。
+      this._noteGpuFailure(plan, d.code);
       // eslint-disable-next-line no-await-in-loop
       await this.killAttempt();
     }
@@ -1541,6 +1581,9 @@ class EmulatorEngine {
     err.attempts = this.attempts;
     this._persistFailure({ profile, why: 'boot-failed', report: report.file });
     throw err;
+    } finally {
+      this._booting = false;
+    }
   }
 
   running() { return !!(this.proc && !this.proc.killed); }
@@ -1637,6 +1680,7 @@ class EmulatorEngine {
 
   /** 优雅停止：慢机器先保存 quickboot 快照，再走控制台关机，最后强杀进程树 */
   async stop({ adbPath } = {}) {
+    this._stopping = true;
     if (!this.proc) {
       // 接管来的实例没有 proc 句柄，但端口上确实有机器在跑，不能直接返回 true 走人
       if (!(await this._anyEmulatorPortAlive())) return true;
@@ -1696,10 +1740,13 @@ class EmulatorEngine {
    * 记下「拉起就崩」的 GPU 后端，下次启动把它排到最后。
    * 只对 auto 模式生效：用户显式指定后端时尊重用户选择，不偷偷改。
    */
-  _noteGpuFailure(plan) {
+  _noteGpuFailure(plan, diagCode = '') {
     try {
+      if (this._stopping) return;
       const gpu = plan && plan.gpu;
       if (!gpu) return;
+      // 非渲染后端问题（快照损坏、锁冲突、未授权、磁盘满等）不能拉黑 GPU
+      if (diagCode && !['GPU_INIT', 'GPU_MODE', 'ACCESS_VIOLATION', 'UNKNOWN'].includes(diagCode)) return;
       // 软件渲染是兜底项，它已经是最慢/最稳的选择，没有更差的替代品可退
       if (/software|swiftshader|swangle/.test(gpu)) return;
       if ((this.settings.engine.gpuMode || 'auto') !== 'auto') return;
