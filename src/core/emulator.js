@@ -575,13 +575,16 @@ class EmulatorEngine {
     let size = 0;
     try { size = fs.statSync(img).size; } catch (_) { /* 不存在 */ }
 
-    if (size > 0 && userdata.hasExt4Superblock(img)) {
+    // 停在 64MB 的文件系统 = 手工建盘时 resize2fs 失败的残品，Android 起不来，按损坏处理。
+    if (size > 0 && userdata.hasExt4Superblock(img) && userdata.fsBytes(img) > 64 * 1024 * 1024) {
       // 文件够大 + 文件系统也真的长到了这个大小，才算「不用动」。
       // 只看文件大小会漏掉一种真实故障：qemu-img 撑开了文件、resize2fs 却失败了，
       // 于是文件 6GB、安卓只有 64MB —— 用户看到的就是「装游戏说空间不足」。
       const fsBytes = userdata.fsBytes(img);
       const fsOk = fsBytes >= Math.min(size, wantBytes) * 0.95;
       if (size >= wantBytes && fsOk) return { ok: true, created: false, size, fsBytes };
+      // 有 qcow2 覆盖层时 guest 读的是覆盖层，改底座只会弄坏它；原样使用。
+      if (this._hasDataOverlay(img)) return { ok: true, created: false, size, fsBytes };
       // 容量配置变大了（或文件系统没长到位）：就地扩容，不重建、保留已装应用
       try {
         userdata.clearEncryptFlag(img);
@@ -598,22 +601,15 @@ class EmulatorEngine {
       }
     }
 
-    // 首次 / 旧版留下的全零占位 / 镜像损坏：全新造一个
+    // 首次 / 镜像损坏：删掉残品，交给 emulator 自己按 disk.dataPartition.size 建 /data。
+    // 手工建 ext4 在部分机器上 resize2fs 失败，只剩 64MB，adb 永远 offline（上游 issue #46）。
     try {
       fs.rmSync(img, { force: true });
       fs.rmSync(`${img}.qcow2`, { force: true });
-      // 先不带 encrypt 位（老 e2fsck/resize2fs 才肯干活）
-      fs.writeFileSync(img, userdata.buildEmptyExt4({ sizeMB: 64, encrypt: false }));
-      this._qemuImg('resize', img, wantBytes);
-      this._resize2fs(img);
-      userdata.setEncryptFlag(img);
-      this.log(`已重建 userdata：${(wantBytes / 1024 / 1024 / 1024).toFixed(1)}GB ext4（4K block，支持 FBE）`);
-      return { ok: true, created: true, size: wantBytes };
+      return { ok: true, created: true, pendingCreate: true, size: wantBytes };
     } catch (e) {
-      // 尽力而为：哪怕扩容失败，也要把 encrypt 位补回去，让 FBE 能初始化（分区会偏小）
-      try { userdata.setEncryptFlag(img); } catch (_) { /* ignore */ }
-      this.log(`重建 userdata 失败：${e.message}`);
-      return { ok: false, created: true, error: e.message };
+      this.log(`清理 userdata 失败：${e.message}`);
+      return { ok: false, created: false, error: e.message };
     }
   }
 
@@ -925,6 +921,7 @@ class EmulatorEngine {
       };
     }
     const r = this.ensureDataPartition(dir, dataMB);
+    if (r && r.pendingCreate) return r; // 下次启动时由 emulator 创建
     // ensureDataPartition 在 resize2fs 失败时会返回 ok:false；再核一次文件系统大小，
     // 防止「文件撑开了、文件系统没长」被当成功（用户看到的就是装游戏说空间不足）。
     let fsAfter = 0;
