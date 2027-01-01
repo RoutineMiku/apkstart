@@ -420,7 +420,7 @@ html, body {
   gap: 10px;
   padding: 14px 22px 20px;
 }
-.welcome-actions .btn { flex: 1; height: 40px; border-radius: 12px; font-size: 13.5px; }
+.welcome-actions .btn { flex: 1; height: 40px; border-radius: 12px; font-size: 13.5px; justify-content: center; }
 .welcome-actions .btn.ghost { flex: 0 0 auto; padding: 0 16px; }
 
 /* ---------------- 首次语言选择卡 ---------------- */
@@ -448,3 +448,7 @@ html, body {
 .lang-opt.active { border-color: var(--brand); background: rgba(18, 184, 134, .16); }
 .lang-name { font-size: 14px; font-weight: 600; }
 .lang-code { font-size: 11.5px; opacity: .6; }
+
+/* ---------------- RTL support (Arabic) ---------------- */
+[dir="rtl"] .status-net::before { margin-right: 0; margin-left: 5px; }
+[dir="rtl"] .lang-opt { text-align: right; }

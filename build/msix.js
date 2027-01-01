@@ -228,6 +228,7 @@ function manifest() {
     <Resource Language="pt-BR" />
     <Resource Language="ja" />
     <Resource Language="ko" />
+    <Resource Language="ar" />
   </Resources>
 
   <Capabilities>

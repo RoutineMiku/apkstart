@@ -192,3 +192,9 @@ html, body {
     animation-duration: .01ms !important; opacity: 1;
   }
 }
+
+/* RTL support (Arabic) */
+[dir="rtl"] .first-run { text-align: right; }
+[dir="rtl"] .first-run-list li::before { margin-right: 0; margin-left: 8px; }
+[dir="rtl"] .brand,
+[dir="rtl"] .footer { direction: ltr; unicode-bidi: isolate; }

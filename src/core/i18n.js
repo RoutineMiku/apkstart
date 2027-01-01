@@ -11,7 +11,7 @@
  *   动态拼出来的字符串也能命中。
  *
  * 支持的语言：zh(中文) / en(English) / ru(Русский) / vi(Tiếng Việt) / es(Español) /
- *             pt(Português) / ja(日本語) / ko(한국어)。可继续在 src/i18n/ 下加词典。
+ *             pt(Português) / ja(日本語) / ko(한국어) / ar(العربية)。可继续在 src/i18n/ 下加词典。
  *
  * 语言来源优先级：APKSTART_LANG / --lang= 环境覆盖（冒烟测试用）> settings.uiLanguage
  * > 系统首选语言（zh* → 中文，其它按系统语言匹配，匹配不到 → 英文）。
@@ -37,6 +37,7 @@ const DICTS = {
   pt: loadDict('pt'),
   ja: loadDict('ja'),
   ko: loadDict('ko'),
+  ar: loadDict('ar'),
 };
 
 /** 支持的语言清单（供设置界面下拉与首次选择引导使用）。 */
@@ -50,6 +51,7 @@ const LANGUAGES = [
   { code: 'pt', label: 'Português' },
   { code: 'ja', label: '日本語' },
   { code: 'ko', label: '한국어' },
+  { code: 'ar', label: 'العربية' },
 ];
 
 const CJK_RE = /[\u4e00-\u9fff]/;
@@ -79,6 +81,7 @@ function normalizeLang(loc) {
   if (s === 'pt' || s.startsWith('pt-')) return 'pt';
   if (s === 'ja' || s.startsWith('ja-')) return 'ja';
   if (s === 'ko' || s.startsWith('ko-')) return 'ko';
+  if (s === 'ar' || s.startsWith('ar-')) return 'ar';
   return '';
 }
 
@@ -144,6 +147,19 @@ function escapeRe(s) {
 function polish(text) {
   let s = String(text);
   if (lang === 'ja' || lang === 'ko' || lang === 'zh') return s.trim();
+  if (lang === 'ar') {
+    return s
+      .replace(/、/g, '، ')
+      .replace(/，/g, '، ')
+      .replace(/；/g, '؛ ')
+      .replace(/：/g, ': ')
+      .replace(/（/g, ' (')
+      .replace(/）/g, ')')
+      .replace(/。/g, '. ')
+      .replace(/\s+([,.;:،؛])/g, '$1')
+      .replace(/\s{2,}/g, ' ')
+      .trim();
+  }
   return s
     .replace(/、/g, ', ')
     .replace(/，/g, ', ')
@@ -274,6 +290,17 @@ function t(text, vars) {
   return out;
 }
 
+function tFor(code, text) {
+  const n = normalizeLang(code);
+  const raw = String(text == null ? '' : text);
+  if (!n || n === 'zh' || !raw) return raw;
+  const d = DICTS[n];
+  if (d && Object.prototype.hasOwnProperty.call(d, raw)) return d[raw];
+  const norm = normalizeKey(raw);
+  if (d && Object.prototype.hasOwnProperty.call(d, norm)) return d[norm];
+  return raw;
+}
+
 module.exports = {
   LANGUAGES,
   normalizeLang,
@@ -286,6 +313,7 @@ module.exports = {
   normalizeKey,
   lookup,
   t,
+  tFor,
   // 测试用：清掉按语言缓存的骨架正则
   _reset() { patterns = null; literalKeys = null; patternCache.clear(); },
 };

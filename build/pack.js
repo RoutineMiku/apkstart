@@ -66,7 +66,7 @@ fs.rmSync(path.join(OUT, 'resources', 'default_app.asar'), { force: true });
 //     es-419/pt-BR 的 Chromium locale 文件名是 es-419.pak / pt-BR.pak。
 const KEEP_LOCALES = new Set([
   'zh-CN.pak', 'zh-TW.pak', 'en-US.pak',
-  'ru.pak', 'vi.pak', 'es-419.pak', 'pt-BR.pak', 'ja.pak', 'ko.pak',
+  'ru.pak', 'vi.pak', 'es-419.pak', 'pt-BR.pak', 'ja.pak', 'ko.pak', 'ar.pak',
 ]);
 let localeSaved = 0;
 try {

@@ -20,6 +20,7 @@ window.i18n = {
       });
     }
     document.documentElement.lang = this.locale;
+    document.documentElement.dir = /^ar(?:-|$)/i.test(this.locale) ? 'rtl' : 'ltr';
   },
 };
 
