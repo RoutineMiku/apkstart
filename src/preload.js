@@ -194,6 +194,7 @@ contextBridge.exposeInMainWorld('apkstart', {
   i18n: {
     getLanguage: () => appI18n.getLanguage(),
     t: (text, vars) => appI18n.t(text, vars),
+    tFor: (code, text) => appI18n.tFor(code, text),
     lookup: (text) => appI18n.lookup(text),
     // 冒烟测试用：把界面里没译到的中文打到渲染进程控制台
     collect: process.env.APKSTART_I18N_COLLECT === '1',

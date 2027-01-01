@@ -1102,7 +1102,10 @@ function fillSettings(s) {
   if ($('setMagiskEnabled')) $('setMagiskEnabled').checked = !!mg.enabled;
   if ($('setMagiskRamdisk')) $('setMagiskRamdisk').value = mg.ramdiskPath || '';
   if ($('setFastDns')) $('setFastDns').checked = eng.fastDns !== false;
-  if ($('setLocale')) $('setLocale').value = eng.locale || 'zh-CN';
+  if ($('setLocale')) {
+    const loc = eng.locale || 'zh-CN';
+    $('setLocale').value = loc === 'zh-CN' ? 'zh' : loc;
+  }
   if ($('setChineseIme')) $('setChineseIme').checked = eng.chineseIme !== false;
   if ($('setKeepSnapshot')) $('setKeepSnapshot').checked = eng.keepSnapshot !== false;
   $('setDisplayMode').value = d.mode === 'fullscreen' ? 'fullscreen' : 'window';
@@ -2731,13 +2734,21 @@ let pendingLang = null;
 function bindLanguagePicker() {
   const mask = $('langMask');
   if (!mask) return;
+  const card = mask.querySelector('.lang-card');
+  const title = $('langTitle');
+  const autoBtn = $('langAuto');
   const confirm = $('langConfirm');
   const opts = Array.from(document.querySelectorAll('#langGrid .lang-opt'));
+  const tFor = (lang, text) => (api.i18n && typeof api.i18n.tFor === 'function' ? api.i18n.tFor(lang, text) : text);
   for (const opt of opts) {
     opt.addEventListener('click', () => {
       pendingLang = opt.dataset.lang;
       for (const o of opts) o.classList.toggle('active', o === opt);
       if (confirm) confirm.disabled = false;
+      if (card) card.dir = pendingLang === 'ar' ? 'rtl' : 'ltr';
+      if (title) title.textContent = tFor(pendingLang, '选择语言');
+      if (autoBtn) autoBtn.textContent = tFor(pendingLang, '跟随系统');
+      if (confirm) confirm.textContent = tFor(pendingLang, '开始使用');
     });
   }
   const finish = async (lang) => {

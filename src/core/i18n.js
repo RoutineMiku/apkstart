@@ -290,6 +290,17 @@ function t(text, vars) {
   return out;
 }
 
+function tFor(code, text) {
+  const n = normalizeLang(code);
+  const raw = String(text == null ? '' : text);
+  if (!n || n === 'zh' || !raw) return raw;
+  const d = DICTS[n];
+  if (d && Object.prototype.hasOwnProperty.call(d, raw)) return d[raw];
+  const norm = normalizeKey(raw);
+  if (d && Object.prototype.hasOwnProperty.call(d, norm)) return d[norm];
+  return raw;
+}
+
 module.exports = {
   LANGUAGES,
   normalizeLang,
@@ -302,6 +313,7 @@ module.exports = {
   normalizeKey,
   lookup,
   t,
+  tFor,
   // 测试用：清掉按语言缓存的骨架正则
   _reset() { patterns = null; literalKeys = null; patternCache.clear(); },
 };

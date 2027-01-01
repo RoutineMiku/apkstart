@@ -420,7 +420,7 @@ html, body {
   gap: 10px;
   padding: 14px 22px 20px;
 }
-.welcome-actions .btn { flex: 1; height: 40px; border-radius: 12px; font-size: 13.5px; }
+.welcome-actions .btn { flex: 1; height: 40px; border-radius: 12px; font-size: 13.5px; justify-content: center; }
 .welcome-actions .btn.ghost { flex: 0 0 auto; padding: 0 16px; }
 
 /* ---------------- 首次语言选择卡 ---------------- */
