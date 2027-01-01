@@ -197,3 +197,7 @@ html, body {
   .boot-aura, .boot-glow, .boot-ico, .boot-bar i { animation: none !important; }
   .boot-ico-wrap, .boot-name, .boot-bar, .boot-tip { animation-duration: .01ms !important; opacity: 1; }
 }
+
+/* RTL support (Arabic) */
+[dir="rtl"] .bar { padding-left: 0; padding-right: 10px; }
+[dir="rtl"] .name { unicode-bidi: isolate; }

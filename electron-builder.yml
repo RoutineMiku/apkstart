@@ -33,6 +33,7 @@ electronLanguages:
   - pt-BR
   - ja
   - ko
+  - ar
 
 # 完整运行时（emulator + platform-tools + 系统镜像），由 build/prepare-runtime.js 生成。
 # 打进包里之后首次启动不再需要任何下载。
@@ -82,6 +83,7 @@ appx:
     - pt-BR
     - ja
     - ko
+    - ar
   minVersion: 10.0.19041.0
   maxVersionTested: 10.0.22621.0
 

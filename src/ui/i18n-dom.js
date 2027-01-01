@@ -159,10 +159,11 @@
     walk(document.body);
   }
 
-  const HTML_LANG = { zh: 'zh-CN', en: 'en', ru: 'ru', vi: 'vi', es: 'es', pt: 'pt-BR', ja: 'ja', ko: 'ko' };
+  const HTML_LANG = { zh: 'zh-CN', en: 'en', ru: 'ru', vi: 'vi', es: 'es', pt: 'pt-BR', ja: 'ja', ko: 'ko', ar: 'ar' };
   function setHtmlLang() {
     const lang = api.getLanguage ? api.getLanguage() : 'zh';
     document.documentElement.lang = HTML_LANG[lang] || 'zh-CN';
+    document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr';
   }
 
   function start() {

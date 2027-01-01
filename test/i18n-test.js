@@ -23,6 +23,8 @@ assert.equal(resolveLocale('auto', 'en-GB'), 'en');
 assert.equal(resolveLocale('auto', 'de-DE'), 'en');
 assert.equal(resolveLocale('auto', 'ru-RU'), 'ru');
 assert.equal(resolveLocale('auto', 'ru'), 'ru');
+assert.equal(resolveLocale('auto', 'ar-EG'), 'ar');
+assert.equal(resolveLocale('auto', 'ar'), 'ar');
 assert.equal(resolveLocale('en', 'pt-BR'), 'en');
 assert.equal(resolveLocale('invalid', 'pt-BR'), 'pt-BR');
 assert.equal(format('{0} / {1}', ['$&', '{0}']), '$& / {0}');
@@ -52,7 +54,7 @@ for (const file of ['main.js', ...fs.readdirSync(path.join(__dirname, '../src/co
   }
 }
 (async () => {
-  for (const locale of locales) {
+  for (const locale of [...locales, 'ar']) {
     const elements = [{ dataset: { i18n: 'm0390' }, textContent: '' }];
     const attrs = {};
     const input = { getAttribute: () => 'm0475', setAttribute: (a, v) => { attrs[a] = v; } };
@@ -61,6 +63,7 @@ for (const file of ['main.js', ...fs.readdirSync(path.join(__dirname, '../src/co
     vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../src/ui/i18n.js'), 'utf8'), { window, document });
     await window.i18n.ready;
     assert.equal(document.documentElement.lang, locale);
+    assert.equal(document.documentElement.dir, locale === 'ar' ? 'rtl' : 'ltr');
     assert.equal(elements[0].textContent, getCatalog(locale).m0390);
     assert.equal(attrs.placeholder, getCatalog(locale).m0475);
     assert.equal(window.i18n.t('m0010', [2]), format(getCatalog(locale).m0010, [2]));

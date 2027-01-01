@@ -448,3 +448,7 @@ html, body {
 .lang-opt.active { border-color: var(--brand); background: rgba(18, 184, 134, .16); }
 .lang-name { font-size: 14px; font-weight: 600; }
 .lang-code { font-size: 11.5px; opacity: .6; }
+
+/* ---------------- RTL support (Arabic) ---------------- */
+[dir="rtl"] .status-net::before { margin-right: 0; margin-left: 5px; }
+[dir="rtl"] .lang-opt { text-align: right; }

@@ -25,7 +25,7 @@ app.whenReady().then(async () => {
   const waitReady = () => win.webContents.executeJavaScript(`new Promise((resolve, reject) => { let tries = 0; const tick = () => { if (window.i18n && document.documentElement.lang === '${locale}' && document.querySelector('.card')) resolve(true); else if (++tries > 100) reject(new Error('UI did not initialize')); else setTimeout(tick, 50); }; tick(); })`);
   try {
     await win.loadFile(path.join(sourceRoot, 'ui/index.html'));
-    for (const next of ['pt-BR', 'en', 'ru', 'zh-CN', 'vi', 'es', 'ja', 'ko', 'pt-BR']) {
+    for (const next of ['pt-BR', 'en', 'ru', 'zh-CN', 'vi', 'es', 'ja', 'ko', 'ar', 'pt-BR']) {
       if (locale !== next) {
         await win.webContents.executeJavaScript(`document.getElementById('setUiLanguage').value = '${normalizeLang(next)}'; document.getElementById('setUiLanguage').dispatchEvent(new Event('change')); true;`);
         await new Promise(resolve => setTimeout(resolve, 250));
@@ -33,8 +33,9 @@ app.whenReady().then(async () => {
       await waitReady();
       await win.webContents.executeJavaScript('openSettings()');
       await win.webContents.executeJavaScript("switchSettingsCat('basic')");
-      const result = await win.webContents.executeJavaScript(`({lang: document.documentElement.lang, language: document.getElementById('setUiLanguage').value, title: document.querySelector('.modal-head h2').textContent, horizontalOverflow: document.querySelector('.modal-body').scrollWidth > document.querySelector('.modal-body').clientWidth, untranslated: [...document.querySelectorAll('[data-i18n]')].filter(el => el.textContent === el.dataset.i18n).length })`);
+      const result = await win.webContents.executeJavaScript(`({lang: document.documentElement.lang, dir: document.documentElement.dir, language: document.getElementById('setUiLanguage').value, title: document.querySelector('.modal-head h2').textContent, horizontalOverflow: document.querySelector('.modal-body').scrollWidth > document.querySelector('.modal-body').clientWidth, untranslated: [...document.querySelectorAll('[data-i18n]')].filter(el => el.textContent === el.dataset.i18n).length })`);
       assert.equal(result.lang, next);
+      assert.equal(result.dir, next === 'ar' ? 'rtl' : 'ltr');
       assert.equal(result.language, normalizeLang(next));
       assert.equal(result.title, getCatalog(next).m0390);
       assert.equal(result.untranslated, 0);

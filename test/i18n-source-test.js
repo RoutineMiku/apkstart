@@ -39,6 +39,7 @@ test('非中文系统按语言匹配，未知语言落英文', () => {
   assert(i18n.resolveLanguage('auto', ['en-US']) === 'en', 'en-US 应选中 en');
   assert(i18n.resolveLanguage('auto', ['ru-RU']) === 'ru', 'ru-RU 应选中 ru');
   assert(i18n.resolveLanguage('auto', ['ja-JP']) === 'ja', 'ja-JP 应选中 ja');
+  assert(i18n.resolveLanguage('auto', ['ar-SA']) === 'ar', 'ar-SA 应选中 ar');
   assert(i18n.resolveLanguage('auto', ['fr-FR']) === 'en', '不支持的语言应落到英文');
   assert(i18n.resolveLanguage('auto', []) === 'en', '空列表应落到英文');
 });
@@ -52,6 +53,7 @@ test('语言代码规范化', () => {
   assert(i18n.normalizeLang('en-GB') === 'en', 'en-GB');
   assert(i18n.normalizeLang('ja-JP') === 'ja', 'ja-JP');
   assert(i18n.normalizeLang('pt_BR') === 'pt', 'pt_BR');
+  assert(i18n.normalizeLang('ar_EG') === 'ar', 'ar_EG');
   assert(i18n.normalizeLang('xx-YY') === '', '不支持的语言');
 });
 
@@ -97,7 +99,7 @@ test('跨行拼接的整句能拼装成英文', () => {
 });
 
 console.log('\n[i18n · 多语种]');
-for (const lang of ['ru', 'vi', 'es', 'pt', 'ja', 'ko']) {
+for (const lang of ['ru', 'vi', 'es', 'pt', 'ja', 'ko', 'ar']) {
   test(lang + ' 词典可用且能翻译核心文案', () => {
     assert(i18n.hasDictionary(lang), lang + ' 应有词典');
     i18n.setLanguage(lang);
@@ -123,7 +125,7 @@ test('多语种下逻辑串仍不翻译', () => {
 });
 test('LANGUAGES 清单覆盖全部支持语言', () => {
   const codes = i18n.LANGUAGES.map((l) => l.code);
-  for (const c of ['auto', 'zh', 'en', 'ru', 'vi', 'es', 'pt', 'ja', 'ko']) {
+  for (const c of ['auto', 'zh', 'en', 'ru', 'vi', 'es', 'pt', 'ja', 'ko', 'ar']) {
     assert(codes.includes(c), '清单缺 ' + c);
   }
 });

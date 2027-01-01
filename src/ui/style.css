@@ -1020,3 +1020,55 @@ kbd {
 
 /* Keep translated category labels readable without removing their full text. */
 .set-nav-label { white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; }
+
+/* ---------------- RTL support (Arabic) ---------------- */
+[dir="rtl"] .titlebar { padding: 0 148px 0 14px; }
+[dir="rtl"] .brand-tag { margin-left: 0; margin-right: 4px; }
+[dir="rtl"] .toolbar-right { margin-left: 0; margin-right: auto; }
+[dir="rtl"] .card .badge-run { right: auto; left: 9px; }
+[dir="rtl"] .card .pin { left: auto; right: 9px; }
+[dir="rtl"] .status-right { margin-left: 0; margin-right: auto; }
+[dir="rtl"] .status-chip { margin-left: 0; margin-right: 2px; }
+[dir="rtl"] .toast-wrap { right: auto; left: 16px; }
+[dir="rtl"] .ctxmenu .item .k { margin-left: 0; margin-right: auto; }
+[dir="rtl"] .set-nav { border-right: none; border-left: 1px solid var(--line); }
+[dir="rtl"] .set-nav-item { text-align: right; }
+[dir="rtl"] .set-search-wrap { margin-left: 0; margin-right: 14px; }
+[dir="rtl"] .modal-head { padding: 14px 18px 12px 14px; }
+[dir="rtl"] .modal-head .icon-btn { margin-left: 0; margin-right: auto; }
+[dir="rtl"] .lab-notice { border-left: 1px solid var(--line); border-right: 2px solid #c9a227; }
+[dir="rtl"] .switch::after { left: auto; right: 2px; }
+[dir="rtl"] .switch:checked::after { transform: translateX(-16px); }
+[dir="rtl"] .modal-foot .btn { margin-left: 0; margin-right: auto; }
+[dir="rtl"] .setup-hv { margin-left: 0; margin-right: auto; }
+[dir="rtl"] .setup-foot .inline-note { margin-left: 0; margin-right: auto; }
+[dir="rtl"] .guide-list { padding-left: 0; padding-right: 20px; }
+[dir="rtl"] .about-ver { margin-left: 0; margin-right: 6px; }
+[dir="rtl"] .advanced-group > summary::before { content: '◂'; margin-right: 0; margin-left: 7px; }
+[dir="rtl"] .advanced-group[open] > summary::before { transform: rotate(-90deg); }
+[dir="rtl"] .mini-details > summary::before { content: '◂'; margin-right: 0; margin-left: 6px; }
+[dir="rtl"] .mini-details[open] > summary::before { transform: rotate(-90deg); }
+
+/* Keep paths, commands, URLs, version numbers, and technical logs LTR-isolated inside RTL UI. */
+[dir="rtl"] code,
+[dir="rtl"] pre,
+[dir="rtl"] kbd,
+[dir="rtl"] .about-ver,
+[dir="rtl"] .about-links a,
+[dir="rtl"] .powered,
+[dir="rtl"] .powered-link,
+[dir="rtl"] .brand-name {
+  direction: ltr;
+  unicode-bidi: isolate;
+}
+[dir="rtl"] .dbg-detail,
+[dir="rtl"] .update-notes,
+[dir="rtl"] .field input[type="text"],
+[dir="rtl"] .field input[type="number"] {
+  unicode-bidi: plaintext;
+}
+[dir="rtl"] .field input[readonly] {
+  direction: ltr;
+  text-align: left;
+  unicode-bidi: isolate;
+}
